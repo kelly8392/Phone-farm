@@ -38,4 +38,4 @@ See [docs/architecture.md](docs/architecture.md), [docs/security.md](docs/securi
 
 ## Current limitations
 
-The initial repository foundation does not yet provide a production-ready device-control engine or a validated 100,000-device deployment. ADB discovery, local persistence, task execution, and performance limits will be implemented and tested in phases.
+The current foundation includes ADB discovery, validated local JSON inventory persistence, a Windows installer workflow, and automated type-checks/tests. The inventory survives app restarts and retains previously registered devices when they are temporarily disconnected. Task execution, richer grouping and filtering, audit history, and performance testing remain future phases. The 100,000-record target is not yet load-tested.
