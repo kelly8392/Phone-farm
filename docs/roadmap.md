@@ -9,6 +9,7 @@
 ## Phase 1: Working desktop shell
 - [x] Windows desktop window and navigation.
 - [x] Fleet overview with empty, loading, and error states.
+- [x] Persist a bounded local audit trail for read-only diagnostics.
 - [ ] Local settings and structured logging.
 
 ## Phase 2: Device registry
@@ -28,7 +29,7 @@
 
 ## Phase 4: Safe operations
 - [x] Allowlisted read-only diagnostics, with a fresh online-device check, fixed ADB commands, per-command timeouts, and a three-worker concurrency cap.
-- [ ] Bounded task queue, timeout, cancellation, and audit history.
+- [ ] General-purpose bounded task queue, timeout, cancellation, and operator-visible task lifecycle.
 - [ ] Operator confirmation for state-changing actions.
 
 ## Phase 5: Packaging and validation
