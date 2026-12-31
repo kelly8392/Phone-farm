@@ -17,9 +17,9 @@ This repository is the source of truth. Development, CI, build artifacts, and re
 - Organise devices into groups and labels, then search and filter the fleet.
 - Export the filtered device inventory to CSV.
 - Display large inventories in pages of 100 records.
-- Queue safe, operator-approved diagnostic and maintenance tasks.
+- Planned: queue safe, operator-approved diagnostic and maintenance tasks.
 - Keep a bounded local audit trail of read-only diagnostic results (up to 10,000 stored records).
-- Export fleet inventory and diagnostic reports.
+- Export the filtered fleet inventory to CSV.
 - Build a downloadable Windows installer through GitHub Actions.
 
 ## Responsible-use boundary
