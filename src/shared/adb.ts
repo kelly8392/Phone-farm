@@ -3,9 +3,13 @@ import type { DeviceConnectionState, DeviceRecord } from "./device";
 export function parseAdbDevices(output: string, now = new Date().toISOString()): DeviceRecord[] {
   return output
     .split(/\r?\n/)
-    .slice(1)
     .map((line) => line.trim())
-    .filter((line) => line.length > 0 && !line.startsWith("*"))
+    .filter((line) =>
+      line.length > 0 &&
+      !line.startsWith("*") &&
+      line !== "List of devices attached" &&
+      !line.startsWith("adb server is")
+    )
     .flatMap((line) => {
       const [serial, rawState, ...details] = line.split(/\s+/);
       if (!serial || !rawState) return [];
