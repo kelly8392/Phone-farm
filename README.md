@@ -18,7 +18,7 @@ This repository is the source of truth. Development, CI, build artifacts, and re
 - Export the filtered device inventory to CSV.
 - Display large inventories in pages of 100 records.
 - Queue safe, operator-approved diagnostic and maintenance tasks.
-- Keep an auditable local activity log.
+- Keep a bounded local audit trail of read-only diagnostic results (up to 10,000 stored records).
 - Export fleet inventory and diagnostic reports.
 - Build a downloadable Windows installer through GitHub Actions.
 
@@ -41,4 +41,4 @@ See [docs/architecture.md](docs/architecture.md), [docs/security.md](docs/securi
 
 ## Current limitations
 
-The current foundation includes ADB discovery, validated local JSON inventory persistence, device groups and labels, search and status/group filters, paginated inventory display, CSV export, a Windows installer workflow, and automated type-checks/tests. The inventory survives app restarts and retains previously registered devices when they are temporarily disconnected. General task scheduling, cancellation, persistent audit history, migration to indexed SQLite storage, and hardware performance testing remain future phases. The current diagnostics action is read-only and bounded. The 100,000-record target is not yet load-tested.
+The current foundation includes ADB discovery, validated local JSON inventory persistence, device groups and labels, search and status/group filters, paginated inventory display, CSV export, a Windows installer workflow, and automated type-checks/tests. The inventory survives app restarts and retains previously registered devices when they are temporarily disconnected. General task scheduling and cancellation, migration to indexed SQLite storage, and hardware performance testing remain future phases. The current diagnostics action is read-only and bounded. The 100,000-record target is not yet load-tested.
