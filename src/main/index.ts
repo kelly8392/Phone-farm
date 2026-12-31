@@ -5,9 +5,8 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { readFile, mkdir, rename, writeFile } from "node:fs/promises";
 import { parseAdbDevices } from "../shared/adb";
-import { isValidDeviceSerial } from "../shared/device";
+import { isValidDeviceRecord, isValidDeviceSerial } from "../shared/device";
 import { mapWithConcurrency } from "../shared/concurrency";
-import type { DeviceRecord } from "../shared/device";
 
 const execFileAsync = promisify(execFile);
 const deviceStorePath = () => join(app.getPath("userData"), "devices.json");
@@ -37,19 +36,7 @@ async function appendActivity(records: ActivityRecord[]): Promise<void> {
   await operation;
 }
 
-function isDeviceRecord(value: unknown): value is DeviceRecord {
-  if (!value || typeof value !== "object") return false;
-  const record = value as Record<string, unknown>;
-  return typeof record.id === "string" &&
-    typeof record.serial === "string" &&
-    ["online", "offline", "unauthorised", "unknown"].includes(String(record.connectionState)) &&
-    Array.isArray(record.groupIds) && record.groupIds.every((item) => typeof item === "string") &&
-    Array.isArray(record.labels) && record.labels.every((item) => typeof item === "string") &&
-    typeof record.firstSeenAt === "string" &&
-    typeof record.lastSeenAt === "string" &&
-    (record.model === undefined || typeof record.model === "string") &&
-    (record.androidVersion === undefined || typeof record.androidVersion === "string");
-}
+
 
 ipcMain.handle("activity:load", async () => {
   await activityWriteQueue;
@@ -71,7 +58,7 @@ ipcMain.handle("devices:load", async () => {
   try {
     const raw = await readFile(deviceStorePath(), "utf8");
     const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed) || parsed.length > 100_000 || !parsed.every(isDeviceRecord)) {
+    if (!Array.isArray(parsed) || parsed.length > 100_000 || !parsed.every(isValidDeviceRecord)) {
       return { ok: false as const, devices: [], error: "The local device inventory is invalid. The original file was left untouched." };
     }
     return { ok: true as const, devices: parsed };
@@ -84,7 +71,7 @@ ipcMain.handle("devices:load", async () => {
 });
 
 ipcMain.handle("devices:save", async (_event, input: unknown) => {
-  if (!Array.isArray(input) || input.length > 100_000 || !input.every(isDeviceRecord)) {
+  if (!Array.isArray(input) || input.length > 100_000 || !input.every(isValidDeviceRecord)) {
     return { ok: false as const, error: "Invalid device inventory; nothing was saved." };
   }
   const operation = deviceWriteQueue.then(async () => {
