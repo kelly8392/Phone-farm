@@ -9,6 +9,7 @@ export default function App() {
   const [discovering, setDiscovering] = useState(false);
   const [diagnosing, setDiagnosing] = useState(false);
   const [diagnosticResults, setDiagnosticResults] = useState<Array<{ serial: string; ok: boolean; model?: string; androidVersion?: string; error?: string }>>([]);
+  const [activityRecords, setActivityRecords] = useState<Array<{ id: string; serial: string; status: "success" | "failed"; message: string; createdAt: string }>>([]);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -25,6 +26,14 @@ export default function App() {
       else setError(result.error);
     }).catch(() => {
       if (active) setError("Could not load the saved device inventory.");
+    });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void window.phoneFarm.loadActivity().then((result) => {
+      if (active && result.ok) setActivityRecords(result.records);
     });
     return () => { active = false; };
   }, []);
@@ -87,6 +96,8 @@ export default function App() {
       const result = await window.phoneFarm.runDiagnostics(targets.map((device) => device.serial));
       if (!result.ok) { setError(result.error); return; }
       setDiagnosticResults(result.results);
+      const history = await window.phoneFarm.loadActivity();
+      if (history.ok) setActivityRecords(history.records);
       const updates = new Map<string, { serial: string; ok: true; model: string; androidVersion: string }>();
       for (const item of result.results) {
         if (item.ok) updates.set(item.serial, item);
@@ -224,12 +235,12 @@ export default function App() {
           )}
         </section>
 
-        {diagnosticResults.length > 0 && <section className="content-card" id="activity">
-          <div className="section-heading"><div><p className="eyebrow">LATEST RUN</p><h2>Read-only diagnostics</h2></div><span className="subtle-tag">{diagnosticResults.filter((item) => item.ok).length} / {diagnosticResults.length} SUCCESS</span></div>
-          <div className="diagnostic-list">{diagnosticResults.map((item) => <div className="diagnostic-row" key={item.serial}>
-            <span className={item.ok ? "diagnostic-ok" : "diagnostic-failed"}>{item.ok ? "SUCCESS" : "FAILED"}</span>
+        {activityRecords.length > 0 && <section className="content-card" id="activity">
+          <div className="section-heading"><div><p className="eyebrow">LOCAL AUDIT TRAIL</p><h2>Recent activity</h2></div><span className="subtle-tag">{activityRecords.length} RECENT RECORDS</span></div>
+          <div className="diagnostic-list">{activityRecords.map((item) => <div className="diagnostic-row" key={item.id}>
+            <span className={item.status === "success" ? "diagnostic-ok" : "diagnostic-failed"}>{item.status.toUpperCase()}</span>
             <strong>{item.serial}</strong>
-            <span>{item.ok ? [item.model, item.androidVersion ? "Android " + item.androidVersion : ""].filter(Boolean).join(" · ") : item.error}</span>
+            <span>{item.message} · {new Date(item.createdAt).toLocaleString()}</span>
           </div>)}</div>
         </section>}
 
