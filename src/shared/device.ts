@@ -4,6 +4,8 @@ export interface DeviceRecord {
   id: string;
   serial: string;
   model?: string;
+  displayName?: string;
+  archived?: boolean;
   androidVersion?: string;
   connectionState: DeviceConnectionState;
   groupIds: string[];
@@ -34,6 +36,8 @@ export function isValidDeviceRecord(value: unknown): value is DeviceRecord {
     typeof record.firstSeenAt === "string" && record.firstSeenAt.length <= 64 &&
     typeof record.lastSeenAt === "string" && record.lastSeenAt.length <= 64 &&
     (record.model === undefined || (typeof record.model === "string" && record.model.length <= 160)) &&
+    (record.displayName === undefined || (typeof record.displayName === "string" && record.displayName.length <= 100)) &&
+    (record.archived === undefined || typeof record.archived === "boolean") &&
     (record.androidVersion === undefined || (typeof record.androidVersion === "string" && record.androidVersion.length <= 40));
 }
 
