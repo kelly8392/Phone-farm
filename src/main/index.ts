@@ -1,5 +1,30 @@
-import { app, BrowserWindow } from "electron";
+import { app, BrowserWindow, ipcMain } from "electron";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { join } from "node:path";
+import { parseAdbDevices } from "../shared/adb";
+
+const execFileAsync = promisify(execFile);
+
+ipcMain.handle("devices:discover", async () => {
+  try {
+    const { stdout } = await execFileAsync("adb", ["devices", "-l"], {
+      timeout: 10_000,
+      maxBuffer: 1024 * 1024,
+      windowsHide: true
+    });
+    return { ok: true as const, devices: parseAdbDevices(stdout) };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unknown ADB error";
+    return {
+      ok: false as const,
+      devices: [],
+      error: message.includes("ENOENT")
+        ? "ADB was not found. Install Android Platform Tools and add adb to your PATH."
+        : message
+    };
+  }
+});
 
 function createWindow(): void {
   const window = new BrowserWindow({
