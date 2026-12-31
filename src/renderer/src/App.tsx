@@ -207,6 +207,7 @@ export default function App() {
             <select aria-label="Filter by group" value={groupFilter} onChange={(event) => { setGroupFilter(event.target.value); setPage(0); }}>
               <option value="all">All groups</option>{groups.map((group) => <option key={group} value={group}>{group}</option>)}
             </select>
+            <label className="filter-check"><input type="checkbox" checked={showArchived} onChange={(event) => { setShowArchived(event.target.checked); setPage(0); }} /> Show archived</label>
           </div>
 
           {devices.length === 0 ? (
