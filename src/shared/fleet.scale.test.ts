@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DeviceRecord } from "./device";
+import { isValidDeviceRecord } from "./device";
 import { filterDeviceRecords, paginateDeviceRecords } from "./fleet";
 
 describe("large fleet behaviour", () => {
@@ -19,6 +20,7 @@ describe("large fleet behaviour", () => {
     const page = paginateDeviceRecords(online, 250, 100);
 
     expect(inventory).toHaveLength(100_000);
+    expect(inventory.every(isValidDeviceRecord)).toBe(true);
     expect(online.length).toBeGreaterThan(0);
     expect(page).toHaveLength(100);
     expect(page[0]?.connectionState).toBe("online");
