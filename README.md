@@ -36,7 +36,7 @@ npm run typecheck
 npm run build
 ```
 
-See [docs/architecture.md](docs/architecture.md), [docs/security.md](docs/security.md), and [docs/roadmap.md](docs/roadmap.md).
+See [Windows installation](docs/installation.md), [architecture](docs/architecture.md), [security](docs/security.md), and the [roadmap](docs/roadmap.md).
 
 ## Current limitations
 
