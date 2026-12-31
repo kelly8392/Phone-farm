@@ -94,7 +94,7 @@ export default function App() {
   }
 
   async function diagnoseOnlineDevices() {
-    const targets = devices.filter((device) => device.connectionState === "online").slice(0, 100);
+    const targets = devices.filter((device) => device.connectionState === "online" && !device.archived).slice(0, 100);
     if (targets.length === 0) return;
     setDiagnosing(true);
     setError(null);
@@ -122,11 +122,12 @@ export default function App() {
     await saveInventory(next);
   }
 
-  const groups = useMemo(() => Array.from(new Set(devices.flatMap((device) => device.groupIds).filter(Boolean))).sort(), [devices]);
+  const groups = useMemo(() => Array.from(new Set(devices.filter((device) => showArchived || !device.archived).flatMap((device) => device.groupIds).filter(Boolean))).sort(), [devices, showArchived]);
   const filteredDevices = useMemo(() => filterDeviceRecords(devices, { search, status: statusFilter, group: groupFilter, includeArchived: showArchived }), [devices, search, statusFilter, groupFilter, showArchived]);
   const pageCount = Math.max(1, Math.ceil(filteredDevices.length / PAGE_SIZE));
   const visibleDevices = paginateDeviceRecords(filteredDevices, page, PAGE_SIZE);
-  const onlineCount = devices.filter((device) => device.connectionState === "online").length;
+  const activeDevices = devices.filter((device) => !device.archived);
+  const onlineCount = activeDevices.filter((device) => device.connectionState === "online").length;
 
   function exportCsv() {
     const csv = deviceRecordsToCsv(filteredDevices);
@@ -143,7 +144,7 @@ export default function App() {
     { label: "Registered devices", value: String(devices.length), note: "Saved in this computer's local inventory" },
     { label: "Online devices", value: String(onlineCount), note: "Authorised and connected" },
     { label: "Active tasks", value: "0", note: "Task execution not enabled yet" },
-    { label: "Needs attention", value: String(devices.length - onlineCount), note: "Offline or unauthorised" }
+    { label: "Needs attention", value: String(activeDevices.length - onlineCount), note: "Offline or unauthorised" }
   ];
 
   return (
@@ -200,7 +201,7 @@ export default function App() {
           </div>
 
           <div className="filter-bar">
-            <input aria-label="Search devices" placeholder="Search model, serial, group or label..." value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} />
+            <input aria-label="Search devices" placeholder="Search name, model, serial, group or label..." value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} />
             <select aria-label="Filter by connection" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(0); }}>
               <option value="all">All statuses</option><option value="online">Online</option><option value="offline">Offline</option><option value="unauthorised">Unauthorised</option><option value="unknown">Unknown</option>
             </select>
