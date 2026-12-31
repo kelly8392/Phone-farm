@@ -1,11 +1,20 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { DeviceRecord } from "../../shared/device";
+
+const PAGE_SIZE = 100;
+
+function csvCell(value: string): string {
+  return `"${value.replace(/"/g, '""')}"`;
+}
 
 export default function App() {
   const [devices, setDevices] = useState<DeviceRecord[]>([]);
   const [discovering, setDiscovering] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const onlineCount = devices.filter((device) => device.connectionState === "online").length;
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [groupFilter, setGroupFilter] = useState("all");
+  const [page, setPage] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -19,6 +28,16 @@ export default function App() {
     return () => { active = false; };
   }, []);
 
+  async function saveInventory(next: DeviceRecord[]) {
+    const saved = await window.phoneFarm.saveDevices(next);
+    if (!saved.ok) {
+      setError(saved.error);
+      return false;
+    }
+    setDevices(next);
+    return true;
+  }
+
   async function discoverDevices() {
     setDiscovering(true);
     setError(null);
@@ -28,7 +47,6 @@ export default function App() {
         setError(result.error);
         return;
       }
-
       const existingBySerial = new Map(devices.map((device) => [device.serial, device]));
       const discoveredAt = new Date().toISOString();
       const refreshed = result.devices.map((device) => {
@@ -51,13 +69,7 @@ export default function App() {
           connectionState: "offline" as const
         }))
       ];
-
-      const saved = await window.phoneFarm.saveDevices(inventory);
-      if (!saved.ok) {
-        setError(saved.error);
-        return;
-      }
-      setDevices(inventory);
+      await saveInventory(inventory);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Device discovery failed.");
     } finally {
@@ -65,21 +77,53 @@ export default function App() {
     }
   }
 
+  async function updateDevice(deviceId: string, patch: Partial<DeviceRecord>) {
+    const next = devices.map((device) => device.id === deviceId ? { ...device, ...patch } : device);
+    await saveInventory(next);
+  }
+
+  const groups = useMemo(() => Array.from(new Set(devices.flatMap((device) => device.groupIds).filter(Boolean))).sort(), [devices]);
+  const filteredDevices = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    return devices.filter((device) => {
+      const matchesSearch = !needle || [device.serial, device.model ?? "", ...device.labels, ...device.groupIds].some((value) => value.toLowerCase().includes(needle));
+      const matchesStatus = statusFilter === "all" || device.connectionState === statusFilter;
+      const matchesGroup = groupFilter === "all" || device.groupIds.includes(groupFilter);
+      return matchesSearch && matchesStatus && matchesGroup;
+    });
+  }, [devices, search, statusFilter, groupFilter]);
+  const pageCount = Math.max(1, Math.ceil(filteredDevices.length / PAGE_SIZE));
+  const visibleDevices = filteredDevices.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+  const onlineCount = devices.filter((device) => device.connectionState === "online").length;
+
+  function exportCsv() {
+    const header = ["Model", "Serial", "Connection", "Groups", "Labels", "First seen", "Last seen"];
+    const rows = filteredDevices.map((device) => [
+      device.model ?? "Android device", device.serial, device.connectionState,
+      device.groupIds.join("; "), device.labels.join("; "), device.firstSeenAt, device.lastSeenAt
+    ]);
+    const csv = [header, ...rows].map((row) => row.map((value) => csvCell(String(value))).join(",")).join("\r\n");
+    const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "phone-farm-device-inventory.csv";
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
   const metrics = [
     { label: "Registered devices", value: String(devices.length), note: "Saved in this computer's local inventory" },
     { label: "Online devices", value: String(onlineCount), note: "Authorised and connected" },
-    { label: "Active tasks", value: "0", note: "No tasks running" },
-    { label: "Needs attention", value: String(devices.filter((d) => d.connectionState !== "online").length), note: "Offline or unauthorised" }
+    { label: "Active tasks", value: "0", note: "Task execution not enabled yet" },
+    { label: "Needs attention", value: String(devices.length - onlineCount), note: "Offline or unauthorised" }
   ];
 
   return (
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand-mark">PF</div>
-        <div className="brand-copy">
-          <strong>PHONE FARM</strong>
-          <span>DEVICE OPERATIONS</span>
-        </div>
+        <div className="brand-copy"><strong>PHONE FARM</strong><span>DEVICE OPERATIONS</span></div>
         <nav>
           <a className="active" href="#overview">Overview</a>
           <a href="#devices">Devices</a>
@@ -100,7 +144,7 @@ export default function App() {
           <div>
             <p className="eyebrow">WORKSPACE STATUS</p>
             <h2>Your device fleet, in one place.</h2>
-            <p className="muted">Discover authorised Android devices connected to this computer.</p>
+            <p className="muted">Discover and organise Android devices you own or are authorised to administer.</p>
             <button className="primary-button" onClick={discoverDevices} disabled={discovering}>
               {discovering ? "Scanning devices..." : "Discover Android devices"}
             </button>
@@ -110,38 +154,56 @@ export default function App() {
         </section>
 
         <section className="metric-grid" aria-label="Fleet metrics">
-          {metrics.map((metric) => (
-            <article className="metric-card" key={metric.label}>
-              <p>{metric.label}</p><strong>{metric.value}</strong><span>{metric.note}</span>
-            </article>
-          ))}
+          {metrics.map((metric) => <article className="metric-card" key={metric.label}>
+            <p>{metric.label}</p><strong>{metric.value}</strong><span>{metric.note}</span>
+          </article>)}
         </section>
 
         <section className="content-card" id="devices">
           <div className="section-heading">
-            <div><p className="eyebrow">DEVICE INVENTORY</p><h2>Connected devices</h2></div>
-            <span className="subtle-tag">{devices.length} REGISTERED</span>
+            <div><p className="eyebrow">DEVICE INVENTORY</p><h2>Registered devices</h2></div>
+            <div className="inventory-actions">
+              <span className="subtle-tag">{devices.length} REGISTERED</span>
+              <button className="secondary-button" onClick={exportCsv} disabled={filteredDevices.length === 0}>Export CSV</button>
+            </div>
           </div>
+
+          <div className="filter-bar">
+            <input aria-label="Search devices" placeholder="Search model, serial, group or label..." value={search} onChange={(event) => { setSearch(event.target.value); setPage(0); }} />
+            <select aria-label="Filter by connection" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(0); }}>
+              <option value="all">All statuses</option><option value="online">Online</option><option value="offline">Offline</option><option value="unauthorised">Unauthorised</option><option value="unknown">Unknown</option>
+            </select>
+            <select aria-label="Filter by group" value={groupFilter} onChange={(event) => { setGroupFilter(event.target.value); setPage(0); }}>
+              <option value="all">All groups</option>{groups.map((group) => <option key={group} value={group}>{group}</option>)}
+            </select>
+          </div>
+
           {devices.length === 0 ? (
-            <div className="empty-state">
-              <div className="device-icon">▣</div>
-              <h3>No devices discovered yet</h3>
-              <p>Install Android Platform Tools, enable USB debugging on an authorised device, connect it, then run device discovery.</p>
-            </div>
+            <div className="empty-state"><div className="device-icon">▣</div><h3>No devices discovered yet</h3><p>Install Android Platform Tools, enable USB debugging on an authorised device, connect it, then run device discovery.</p></div>
+          ) : filteredDevices.length === 0 ? (
+            <div className="empty-state"><h3>No matching devices</h3><p>Change the search or filters to see more of your inventory.</p></div>
           ) : (
-            <div className="device-table-wrap">
-              <table className="device-table">
-                <thead><tr><th>Device</th><th>Serial</th><th>Connection</th><th>Last seen</th></tr></thead>
-                <tbody>{devices.map((device) => (
-                  <tr key={device.id}>
-                    <td>{device.model || "Android device"}</td>
-                    <td className="serial-cell">{device.serial}</td>
-                    <td><span className={`state-pill state-${device.connectionState}`}>{device.connectionState}</span></td>
-                    <td>{new Date(device.lastSeenAt).toLocaleTimeString()}</td>
-                  </tr>
-                ))}</tbody>
-              </table>
-            </div>
+            <>
+              <div className="device-table-wrap">
+                <table className="device-table">
+                  <thead><tr><th>Device</th><th>Serial</th><th>Connection</th><th>Group</th><th>Labels</th><th>Last seen</th></tr></thead>
+                  <tbody>{visibleDevices.map((device) => (
+                    <tr key={device.id}>
+                      <td>{device.model || "Android device"}</td>
+                      <td className="serial-cell">{device.serial}</td>
+                      <td><span className={`state-pill state-${device.connectionState}`}>{device.connectionState}</span></td>
+                      <td><input className="table-input" aria-label={`Group for ${device.serial}`} placeholder="Add group" value={device.groupIds[0] ?? ""} onChange={(event) => void updateDevice(device.id, { groupIds: event.target.value.trim() ? [event.target.value.trim()] : [] })} /></td>
+                      <td><input className="table-input" aria-label={`Labels for ${device.serial}`} placeholder="label, label" value={device.labels.join(", ")} onChange={(event) => void updateDevice(device.id, { labels: Array.from(new Set(event.target.value.split(",").map((label) => label.trim()).filter(Boolean))) })} /></td>
+                      <td>{new Date(device.lastSeenAt).toLocaleTimeString()}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+              <div className="pagination">
+                <span>Showing {page * PAGE_SIZE + 1}-{Math.min((page + 1) * PAGE_SIZE, filteredDevices.length)} of {filteredDevices.length}</span>
+                <div><button className="secondary-button" disabled={page === 0} onClick={() => setPage((current) => Math.max(0, current - 1))}>Previous</button><span>Page {page + 1} of {pageCount}</span><button className="secondary-button" disabled={page + 1 >= pageCount} onClick={() => setPage((current) => Math.min(pageCount - 1, current + 1))}>Next</button></div>
+              </div>
+            </>
           )}
         </section>
 
