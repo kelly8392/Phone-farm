@@ -87,10 +87,13 @@ export default function App() {
       const result = await window.phoneFarm.runDiagnostics(targets.map((device) => device.serial));
       if (!result.ok) { setError(result.error); return; }
       setDiagnosticResults(result.results);
-      const updates = new Map(result.results.filter((item) => item.ok).map((item) => [item.serial, item]));
+      const updates = new Map<string, { serial: string; ok: true; model: string; androidVersion: string }>();
+      for (const item of result.results) {
+        if (item.ok) updates.set(item.serial, item);
+      }
       const next = devices.map((device) => {
         const update = updates.get(device.serial);
-        return update?.ok ? { ...device, model: update.model || device.model, androidVersion: update.androidVersion || device.androidVersion } : device;
+        return update ? { ...device, model: update.model || device.model, androidVersion: update.androidVersion || device.androidVersion } : device;
       });
       await saveInventory(next);
     } catch (cause) {
