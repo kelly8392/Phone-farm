@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { DeviceRecord } from "../../shared/device";
 
 export default function App() {
@@ -7,13 +7,57 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const onlineCount = devices.filter((device) => device.connectionState === "online").length;
 
+  useEffect(() => {
+    let active = true;
+    void window.phoneFarm.loadDevices().then((result) => {
+      if (!active) return;
+      if (result.ok) setDevices(result.devices);
+      else setError(result.error);
+    }).catch(() => {
+      if (active) setError("Could not load the saved device inventory.");
+    });
+    return () => { active = false; };
+  }, []);
+
   async function discoverDevices() {
     setDiscovering(true);
     setError(null);
     try {
       const result = await window.phoneFarm.discoverDevices();
-      if (result.ok) setDevices(result.devices);
-      else setError(result.error);
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+
+      const existingBySerial = new Map(devices.map((device) => [device.serial, device]));
+      const discoveredAt = new Date().toISOString();
+      const refreshed = result.devices.map((device) => {
+        const previous = existingBySerial.get(device.serial);
+        return {
+          ...device,
+          ...(previous?.model && !device.model ? { model: previous.model } : {}),
+          ...(previous?.androidVersion ? { androidVersion: previous.androidVersion } : {}),
+          groupIds: previous?.groupIds ?? [],
+          labels: previous?.labels ?? [],
+          firstSeenAt: previous?.firstSeenAt ?? device.firstSeenAt,
+          lastSeenAt: discoveredAt
+        };
+      });
+      const seen = new Set(refreshed.map((device) => device.serial));
+      const inventory = [
+        ...refreshed,
+        ...devices.filter((device) => !seen.has(device.serial)).map((device) => ({
+          ...device,
+          connectionState: "offline" as const
+        }))
+      ];
+
+      const saved = await window.phoneFarm.saveDevices(inventory);
+      if (!saved.ok) {
+        setError(saved.error);
+        return;
+      }
+      setDevices(inventory);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Device discovery failed.");
     } finally {
@@ -22,7 +66,7 @@ export default function App() {
   }
 
   const metrics = [
-    { label: "Registered devices", value: String(devices.length), note: "Devices found by local ADB" },
+    { label: "Registered devices", value: String(devices.length), note: "Saved in this computer's local inventory" },
     { label: "Online devices", value: String(onlineCount), note: "Authorised and connected" },
     { label: "Active tasks", value: "0", note: "No tasks running" },
     { label: "Needs attention", value: String(devices.filter((d) => d.connectionState !== "online").length), note: "Offline or unauthorised" }
@@ -76,7 +120,7 @@ export default function App() {
         <section className="content-card" id="devices">
           <div className="section-heading">
             <div><p className="eyebrow">DEVICE INVENTORY</p><h2>Connected devices</h2></div>
-            <span className="subtle-tag">{devices.length} FOUND</span>
+            <span className="subtle-tag">{devices.length} REGISTERED</span>
           </div>
           {devices.length === 0 ? (
             <div className="empty-state">
