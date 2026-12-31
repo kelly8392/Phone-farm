@@ -1,0 +1,46 @@
+import type { DeviceRecord } from "./device";
+
+export interface DeviceFilters {
+  search?: string;
+  status?: string;
+  group?: string;
+}
+
+export function filterDeviceRecords(devices: DeviceRecord[], filters: DeviceFilters): DeviceRecord[] {
+  const needle = (filters.search ?? "").trim().toLowerCase();
+  return devices.filter((device) => {
+    const matchesSearch = !needle || [
+      device.serial,
+      device.model ?? "",
+      ...device.labels,
+      ...device.groupIds
+    ].some((value) => value.toLowerCase().includes(needle));
+    const matchesStatus = !filters.status || filters.status === "all" || device.connectionState === filters.status;
+    const matchesGroup = !filters.group || filters.group === "all" || device.groupIds.includes(filters.group);
+    return matchesSearch && matchesStatus && matchesGroup;
+  });
+}
+
+export function paginateDeviceRecords<T>(items: T[], page: number, pageSize: number): T[] {
+  const safePageSize = Math.max(1, Math.floor(pageSize));
+  const safePage = Math.max(0, Math.floor(page));
+  return items.slice(safePage * safePageSize, (safePage + 1) * safePageSize);
+}
+
+function csvCell(value: string): string {
+  return `"${value.replace(/"/g, '""')}"`;
+}
+
+export function deviceRecordsToCsv(devices: DeviceRecord[]): string {
+  const header = ["Model", "Serial", "Connection", "Groups", "Labels", "First seen", "Last seen"];
+  const rows = devices.map((device) => [
+    device.model ?? "Android device",
+    device.serial,
+    device.connectionState,
+    device.groupIds.join("; "),
+    device.labels.join("; "),
+    device.firstSeenAt,
+    device.lastSeenAt
+  ]);
+  return [header, ...rows].map((row) => row.map((value) => csvCell(String(value))).join(",")).join("\r\n");
+}
