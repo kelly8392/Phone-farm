@@ -25,7 +25,6 @@
 - [ ] Dedicated ADB availability and diagnostics screen.
 - [x] Read and store device model and Android version through allowlisted read-only ADB diagnostics.
 - [ ] Physical-device integration tests and richer device metadata.
-- [ ] Integration tests against physical devices.
 
 ## Phase 4: Safe operations
 - [x] Allowlisted read-only diagnostics, with a fresh online-device check, fixed ADB commands, per-command timeouts, and a three-worker concurrency cap.
