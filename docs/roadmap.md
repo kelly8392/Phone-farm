@@ -22,11 +22,12 @@
 - [x] Discover connected Android devices through ADB.
 - [x] Preserve inventory records when devices disconnect.
 - [ ] Dedicated ADB availability and diagnostics screen.
-- [ ] Read and store Android version and fuller device metadata.
+- [x] Read and store device model and Android version through allowlisted read-only ADB diagnostics.
+- [ ] Physical-device integration tests and richer device metadata.
 - [ ] Integration tests against physical devices.
 
 ## Phase 4: Safe operations
-- [ ] Allowlisted read-only diagnostics.
+- [x] Allowlisted read-only diagnostics, with a fresh online-device check, fixed ADB commands, per-command timeouts, and a three-worker concurrency cap.
 - [ ] Bounded task queue, timeout, cancellation, and audit history.
 - [ ] Operator confirmation for state-changing actions.
 
