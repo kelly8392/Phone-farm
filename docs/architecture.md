@@ -15,7 +15,7 @@
 - **Device adapter:** isolates ADB commands behind a typed interface. Future adapters must pass the same safety and capability checks.
 - **Task scheduler:** bounded queue, concurrency limit, cancellation, timeout, retry policy, and per-device lock.
 - **Local persistence:** the current version stores a validated JSON device inventory atomically under Electron's per-user application data directory. A migration to indexed SQLite storage is required before large-scale registry workloads. Sensitive values must not be stored as plaintext.
-- **Telemetry and audit:** structured local logs, diagnostic export, and operator-visible task outcomes.
+- **Telemetry and audit:** the current app persists a bounded JSON audit trail for read-only device diagnostics. General task lifecycle events, structured logging, and diagnostic report export remain planned.
 
 ## 100,000 registered-device target
 
