@@ -14,6 +14,7 @@ const deviceStorePath = () => join(app.getPath("userData"), "devices.json");
 const activityStorePath = () => join(app.getPath("userData"), "activity.json");
 type ActivityRecord = { id: string; kind: "device-diagnostics"; serial: string; status: "success" | "failed"; message: string; createdAt: string };
 let activityWriteQueue: Promise<void> = Promise.resolve();
+let deviceWriteQueue: Promise<void> = Promise.resolve();
 
 async function appendActivity(records: ActivityRecord[]): Promise<void> {
   const operation = activityWriteQueue.then(async () => {
@@ -86,12 +87,16 @@ ipcMain.handle("devices:save", async (_event, input: unknown) => {
   if (!Array.isArray(input) || input.length > 100_000 || !input.every(isDeviceRecord)) {
     return { ok: false as const, error: "Invalid device inventory; nothing was saved." };
   }
-  const target = deviceStorePath();
-  const temporary = target + ".tmp";
-  try {
+  const operation = deviceWriteQueue.then(async () => {
+    const target = deviceStorePath();
+    const temporary = target + ".tmp";
     await mkdir(app.getPath("userData"), { recursive: true });
     await writeFile(temporary, JSON.stringify(input, null, 2), "utf8");
     await rename(temporary, target);
+  });
+  deviceWriteQueue = operation.catch(() => undefined);
+  try {
+    await operation;
     return { ok: true as const };
   } catch {
     return { ok: false as const, error: "Could not save the local device inventory." };
