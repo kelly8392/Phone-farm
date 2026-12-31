@@ -4,6 +4,8 @@ import { promisify } from "node:util";
 import { join } from "node:path";
 import { readFile, mkdir, rename, writeFile } from "node:fs/promises";
 import { parseAdbDevices } from "../shared/adb";
+import { isValidDeviceSerial } from "../shared/device";
+import { mapWithConcurrency } from "../shared/concurrency";
 import type { DeviceRecord } from "../shared/device";
 
 const execFileAsync = promisify(execFile);
@@ -52,6 +54,55 @@ ipcMain.handle("devices:save", async (_event, input: unknown) => {
     return { ok: true as const };
   } catch {
     return { ok: false as const, error: "Could not save the local device inventory." };
+  }
+});
+
+ipcMain.handle("devices:diagnose", async (_event, input: unknown) => {
+  if (!Array.isArray(input) || input.length > 100 || !input.every((serial) => typeof serial === "string" && isValidDeviceSerial(serial))) {
+    return { ok: false as const, error: "Select up to 100 valid device serials for diagnostics.", results: [] };
+  }
+
+  try {
+    const { stdout } = await execFileAsync("adb", ["devices", "-l"], {
+      timeout: 10_000,
+      maxBuffer: 1024 * 1024,
+      windowsHide: true
+    });
+    const onlineSerials = new Set(parseAdbDevices(stdout)
+      .filter((device) => device.connectionState === "online")
+      .map((device) => device.serial));
+    const serials = Array.from(new Set(input as string[]));
+
+    const results = await mapWithConcurrency(serials, 3, async (serial) => {
+      if (!onlineSerials.has(serial)) {
+        return { serial, ok: false as const, error: "Device is not currently authorised and online." };
+      }
+      try {
+        const options = { timeout: 8_000, maxBuffer: 64 * 1024, windowsHide: true };
+        const [modelResult, versionResult] = await Promise.all([
+          execFileAsync("adb", ["-s", serial, "shell", "getprop", "ro.product.model"], options),
+          execFileAsync("adb", ["-s", serial, "shell", "getprop", "ro.build.version.release"], options)
+        ]);
+        return {
+          serial,
+          ok: true as const,
+          model: modelResult.stdout.trim().slice(0, 160),
+          androidVersion: versionResult.stdout.trim().slice(0, 40)
+        };
+      } catch {
+        return { serial, ok: false as const, error: "Read-only device diagnostics failed or timed out." };
+      }
+    });
+    return { ok: true as const, results };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unknown ADB error";
+    return {
+      ok: false as const,
+      results: [],
+      error: message.includes("ENOENT")
+        ? "ADB was not found. Install Android Platform Tools and add adb to your PATH."
+        : "Could not refresh the authorised online device list."
+    };
   }
 });
 
