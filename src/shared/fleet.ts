@@ -4,6 +4,7 @@ export interface DeviceFilters {
   search?: string;
   status?: string;
   group?: string;
+  includeArchived?: boolean;
 }
 
 export function filterDeviceRecords(devices: DeviceRecord[], filters: DeviceFilters): DeviceRecord[] {
@@ -12,12 +13,14 @@ export function filterDeviceRecords(devices: DeviceRecord[], filters: DeviceFilt
     const matchesSearch = !needle || [
       device.serial,
       device.model ?? "",
+      device.displayName ?? "",
       ...device.labels,
       ...device.groupIds
     ].some((value) => value.toLowerCase().includes(needle));
     const matchesStatus = !filters.status || filters.status === "all" || device.connectionState === filters.status;
     const matchesGroup = !filters.group || filters.group === "all" || device.groupIds.includes(filters.group);
-    return matchesSearch && matchesStatus && matchesGroup;
+    const matchesArchived = filters.includeArchived === true || device.archived !== true;
+    return matchesSearch && matchesStatus && matchesGroup && matchesArchived;
   });
 }
 
@@ -33,11 +36,13 @@ function csvCell(value: string): string {
 }
 
 export function deviceRecordsToCsv(devices: DeviceRecord[]): string {
-  const header = ["Model", "Serial", "Connection", "Groups", "Labels", "First seen", "Last seen"];
+  const header = ["Display name", "Model", "Serial", "Connection", "Archived", "Groups", "Labels", "First seen", "Last seen"];
   const rows = devices.map((device) => [
+    device.displayName ?? "",
     device.model ?? "Android device",
     device.serial,
     device.connectionState,
+    device.archived ? "Yes" : "No",
     device.groupIds.join("; "),
     device.labels.join("; "),
     device.firstSeenAt,
