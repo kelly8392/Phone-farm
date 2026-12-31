@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { DeviceRecord } from "../../shared/device";
 import { deviceRecordsToCsv, filterDeviceRecords, paginateDeviceRecords } from "../../shared/fleet";
 
@@ -6,6 +6,7 @@ const PAGE_SIZE = 100;
 
 export default function App() {
   const [devices, setDevices] = useState<DeviceRecord[]>([]);
+  const devicesRef = useRef<DeviceRecord[]>([]);
   const [discovering, setDiscovering] = useState(false);
   const [diagnosing, setDiagnosing] = useState(false);
   const [activityRecords, setActivityRecords] = useState<Array<{ id: string; serial: string; status: "success" | "failed"; message: string; createdAt: string }>>([]);
@@ -21,7 +22,7 @@ export default function App() {
     let active = true;
     void window.phoneFarm.loadDevices().then((result) => {
       if (!active) return;
-      if (result.ok) setDevices(result.devices);
+      if (result.ok) { devicesRef.current = result.devices; setDevices(result.devices); }
       else setError(result.error);
     }).catch(() => {
       if (active) setError("Could not load the saved device inventory.");
@@ -38,6 +39,7 @@ export default function App() {
   }, []);
 
   async function saveInventory(next: DeviceRecord[]) {
+    devicesRef.current = next;
     const saved = await window.phoneFarm.saveDevices(next);
     if (!saved.ok) {
       setError(saved.error);
@@ -56,7 +58,8 @@ export default function App() {
         setError(result.error);
         return;
       }
-      const existingBySerial = new Map(devices.map((device) => [device.serial, device]));
+      const currentDevices = devicesRef.current;
+      const existingBySerial = new Map(currentDevices.map((device) => [device.serial, device]));
       const discoveredAt = new Date().toISOString();
       const refreshed = result.devices.map((device) => {
         const previous = existingBySerial.get(device.serial);
@@ -73,7 +76,7 @@ export default function App() {
       const seen = new Set(refreshed.map((device) => device.serial));
       const inventory = [
         ...refreshed,
-        ...devices.filter((device) => !seen.has(device.serial)).map((device) => ({
+        ...currentDevices.filter((device) => !seen.has(device.serial)).map((device) => ({
           ...device,
           connectionState: "offline" as const
         }))
@@ -111,7 +114,7 @@ export default function App() {
   }
 
   async function updateDevice(deviceId: string, patch: Partial<DeviceRecord>) {
-    const next = devices.map((device) => device.id === deviceId ? { ...device, ...patch } : device);
+    const next = devicesRef.current.map((device) => device.id === deviceId ? { ...device, ...patch } : device);
     await saveInventory(next);
   }
 
