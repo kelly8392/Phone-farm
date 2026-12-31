@@ -70,3 +70,13 @@ footer { display: flex; justify-content: space-between; margin-top: 22px; color:
 .pagination { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-top: 14px; color: #8795aa; font-size: 11px; }
 .pagination > div { display: flex; align-items: center; gap: 12px; }
 @media (max-width: 1150px) { .filter-bar { grid-template-columns: 1fr 1fr; } .filter-bar input { grid-column: 1 / -1; } }
+
+
+.welcome-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+.welcome-actions .primary-button { margin-top: 12px; }
+.welcome-actions .secondary-button { margin-top: 12px; padding: 11px 13px; }
+.diagnostic-list { display: grid; gap: 0; margin-top: 12px; }
+.diagnostic-row { display: grid; grid-template-columns: 80px minmax(120px, 180px) 1fr; align-items: center; gap: 12px; padding: 11px 4px; border-bottom: 1px solid #202e42; font-size: 11px; color: #9eacc0; }
+.diagnostic-row strong { color: #d5deea; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-weight: 500; }
+.diagnostic-ok { color: #8dd7b7; font-size: 9px; letter-spacing: .8px; font-weight: 700; }
+.diagnostic-failed { color: #ff9a9a; font-size: 9px; letter-spacing: .8px; font-weight: 700; }
