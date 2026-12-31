@@ -150,9 +150,8 @@ export default function App() {
         <nav>
           <a className="active" href="#overview">Overview</a>
           <a href="#devices">Devices</a>
-          <a href="#tasks">Task queue</a>
+          <a href="#diagnostics">Diagnostics</a>
           <a href="#activity">Activity log</a>
-          <a href="#settings">Settings</a>
         </nav>
         <div className="sidebar-foot"><span className="status-dot" />Local workspace</div>
       </aside>
@@ -163,7 +162,7 @@ export default function App() {
           <div className="runtime-pill"><span className="status-dot" /> LOCAL RUNTIME</div>
         </header>
 
-        <section className="welcome-panel">
+        <section className="welcome-panel" id="diagnostics">
           <div>
             <p className="eyebrow">WORKSPACE STATUS</p>
             <h2>Your device fleet, in one place.</h2>
@@ -236,14 +235,15 @@ export default function App() {
           )}
         </section>
 
-        {activityRecords.length > 0 && <section className="content-card" id="activity">
-          <div className="section-heading"><div><p className="eyebrow">LOCAL AUDIT TRAIL</p><h2>Recent activity</h2></div><span className="subtle-tag">{activityRecords.length} RECENT RECORDS</span></div>
-          <div className="diagnostic-list">{activityRecords.slice(0, 50).map((item) => <div className="diagnostic-row" key={item.id}>
-            <span className={item.status === "success" ? "diagnostic-ok" : "diagnostic-failed"}>{item.status.toUpperCase()}</span>
-            <strong>{item.serial}</strong>
-            <span>{item.message} · {new Date(item.createdAt).toLocaleString()}</span>
-          </div>)}</div>
-        </section>}
+        <section className="content-card" id="activity">
+          <div className="section-heading"><div><p className="eyebrow">LOCAL AUDIT TRAIL</p><h2>Recent activity</h2></div><span className="subtle-tag">{activityRecords.length} STORED RECORDS</span></div>
+          {activityRecords.length === 0 ? <p className="muted">No diagnostic activity recorded yet.</p> :
+            <div className="diagnostic-list">{activityRecords.slice(0, 50).map((item) => <div className="diagnostic-row" key={item.id}>
+              <span className={item.status === "success" ? "diagnostic-ok" : "diagnostic-failed"}>{item.status.toUpperCase()}</span>
+              <strong>{item.serial}</strong>
+              <span>{item.message} · {new Date(item.createdAt).toLocaleString()}</span>
+            </div>)}</div>}
+        </section>
 
         <footer><span>PHONE FARM · v0.1.0 foundation</span><span>For authorised device administration and testing</span></footer>
       </main>
