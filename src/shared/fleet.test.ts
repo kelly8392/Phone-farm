@@ -15,6 +15,13 @@ describe("fleet helpers", () => {
     expect(filterDeviceRecords(devices, { search: "spare", status: "offline", group: "Lab" })).toHaveLength(1);
   });
 
+  it("hides archived devices unless explicitly requested", () => {
+    const archived = { ...devices[0], archived: true, displayName: "Old test phone" };
+    expect(filterDeviceRecords([devices[0], archived], {})).toEqual([devices[0]]);
+    expect(filterDeviceRecords([devices[0], archived], { search: "old test" })).toEqual([]);
+    expect(filterDeviceRecords([devices[0], archived], { search: "old test", includeArchived: true })).toEqual([archived]);
+  });
+
   it("paginates without returning more than the requested page size", () => {
     expect(paginateDeviceRecords(devices, 1, 2)).toEqual([devices[2]]);
     expect(paginateDeviceRecords(devices, -1, 2)).toEqual(devices.slice(0, 2));
@@ -28,7 +35,7 @@ describe("fleet helpers", () => {
 
   it("exports CSV with escaped quotes and stable headers", () => {
     const csv = deviceRecordsToCsv([{ ...devices[0], model: 'Pixel "Pro"' }]);
-    expect(csv.split("\r\n")[0]).toBe('"Model","Serial","Connection","Groups","Labels","First seen","Last seen"');
+    expect(csv.split("\r\n")[0]).toBe('"Display name","Model","Serial","Connection","Archived","Groups","Labels","First seen","Last seen"');
     expect(csv).toContain('"Pixel ""Pro"""');
     expect(csv).toContain('"QA","test; owner"');
   });
