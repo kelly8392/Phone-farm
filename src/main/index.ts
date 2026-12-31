@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain } from "electron";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { join } from "node:path";
+import { randomUUID } from "node:crypto";
 import { readFile, mkdir, rename, writeFile } from "node:fs/promises";
 import { parseAdbDevices } from "../shared/adb";
 import { isValidDeviceSerial } from "../shared/device";
@@ -10,6 +11,30 @@ import type { DeviceRecord } from "../shared/device";
 
 const execFileAsync = promisify(execFile);
 const deviceStorePath = () => join(app.getPath("userData"), "devices.json");
+const activityStorePath = () => join(app.getPath("userData"), "activity.json");
+type ActivityRecord = { id: string; kind: "device-diagnostics"; serial: string; status: "success" | "failed"; message: string; createdAt: string };
+let activityWriteQueue: Promise<void> = Promise.resolve();
+
+async function appendActivity(records: ActivityRecord[]): Promise<void> {
+  const operation = activityWriteQueue.then(async () => {
+    let current: ActivityRecord[] = [];
+    try {
+      const parsed: unknown = JSON.parse(await readFile(activityStorePath(), "utf8"));
+      if (Array.isArray(parsed)) current = parsed.filter((item): item is ActivityRecord =>
+        Boolean(item && typeof item === "object" && typeof item.id === "string" && item.kind === "device-diagnostics" &&
+          typeof item.serial === "string" && (item.status === "success" || item.status === "failed") &&
+          typeof item.message === "string" && typeof item.createdAt === "string"));
+    } catch { /* Start a fresh bounded log if no readable history exists. */ }
+    const next = [...current, ...records].slice(-10_000);
+    const target = activityStorePath();
+    const temporary = target + ".tmp";
+    await mkdir(app.getPath("userData"), { recursive: true });
+    await writeFile(temporary, JSON.stringify(next, null, 2), "utf8");
+    await rename(temporary, target);
+  });
+  activityWriteQueue = operation.catch(() => undefined);
+  await operation;
+}
 
 function isDeviceRecord(value: unknown): value is DeviceRecord {
   if (!value || typeof value !== "object") return false;
@@ -24,6 +49,22 @@ function isDeviceRecord(value: unknown): value is DeviceRecord {
     (record.model === undefined || typeof record.model === "string") &&
     (record.androidVersion === undefined || typeof record.androidVersion === "string");
 }
+
+ipcMain.handle("activity:load", async () => {
+  await activityWriteQueue;
+  try {
+    const parsed: unknown = JSON.parse(await readFile(activityStorePath(), "utf8"));
+    if (!Array.isArray(parsed)) return { ok: false as const, records: [], error: "Activity history has an invalid format." };
+    const records = parsed.filter((item): item is ActivityRecord =>
+      Boolean(item && typeof item === "object" && typeof item.id === "string" && item.kind === "device-diagnostics" &&
+        typeof item.serial === "string" && (item.status === "success" || item.status === "failed") &&
+        typeof item.message === "string" && typeof item.createdAt === "string"));
+    return { ok: true as const, records: records.slice(-500).reverse() };
+  } catch (error) {
+    if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") return { ok: true as const, records: [] };
+    return { ok: false as const, records: [], error: "Could not read activity history." };
+  }
+});
 
 ipcMain.handle("devices:load", async () => {
   try {
@@ -93,6 +134,17 @@ ipcMain.handle("devices:diagnose", async (_event, input: unknown) => {
         return { serial, ok: false as const, error: "Read-only device diagnostics failed or timed out." };
       }
     });
+    try {
+      const createdAt = new Date().toISOString();
+      await appendActivity(results.map((item) => ({
+        id: randomUUID(),
+        kind: "device-diagnostics" as const,
+        serial: item.serial,
+        status: item.ok ? "success" as const : "failed" as const,
+        message: item.ok ? [item.model, item.androidVersion ? "Android " + item.androidVersion : ""].filter(Boolean).join(" · ") : item.error,
+        createdAt
+      })));
+    } catch { /* Device results remain available if local audit storage fails. */ }
     return { ok: true as const, results };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown ADB error";
