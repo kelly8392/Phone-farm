@@ -80,3 +80,7 @@ footer { display: flex; justify-content: space-between; margin-top: 22px; color:
 .diagnostic-row strong { color: #d5deea; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-weight: 500; }
 .diagnostic-ok { color: #8dd7b7; font-size: 9px; letter-spacing: .8px; font-weight: 700; }
 .diagnostic-failed { color: #ff9a9a; font-size: 9px; letter-spacing: .8px; font-weight: 700; }
+
+
+.filter-check { display: inline-flex; align-items: center; gap: 7px; color: #9eacc0; font-size: 11px; white-space: nowrap; }
+.filter-check input { accent-color: #c5a76b; width: 14px; height: 14px; }
