@@ -28,8 +28,8 @@ export function paginateDeviceRecords<T>(items: T[], page: number, pageSize: num
 }
 
 function csvCell(value: string): string {
-  const spreadsheetSafe = /^[=+@\\t\\r-]/.test(value) ? "'" + value : value;
-  return `"${spreadsheetSafe.replace(/"/g, '""')}"`;
+  const spreadsheetSafe = /^[=+@\t\r-]/.test(value) ? "'" + value : value;
+  return \`"\${spreadsheetSafe.replace(/"/g, '""')}"\`;
 }
 
 export function deviceRecordsToCsv(devices: DeviceRecord[]): string {
