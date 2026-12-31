@@ -7,6 +7,8 @@ const PAGE_SIZE = 100;
 export default function App() {
   const [devices, setDevices] = useState<DeviceRecord[]>([]);
   const [discovering, setDiscovering] = useState(false);
+  const [diagnosing, setDiagnosing] = useState(false);
+  const [diagnosticResults, setDiagnosticResults] = useState<Array<{ serial: string; ok: boolean; model?: string; androidVersion?: string; error?: string }>>([]);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -76,6 +78,26 @@ export default function App() {
     }
   }
 
+  async function diagnoseOnlineDevices() {
+    const targets = devices.filter((device) => device.connectionState === "online").slice(0, 100);
+    if (targets.length === 0) return;
+    setDiagnosing(true);
+    setError(null);
+    try {
+      const result = await window.phoneFarm.runDiagnostics(targets.map((device) => device.serial));
+      if (!result.ok) { setError(result.error); return; }
+      setDiagnosticResults(result.results);
+      const updates = new Map(result.results.filter((item) => item.ok).map((item) => [item.serial, item]));
+      const next = devices.map((device) => {
+        const update = updates.get(device.serial);
+        return update?.ok ? { ...device, model: update.model || device.model, androidVersion: update.androidVersion || device.androidVersion } : device;
+      });
+      await saveInventory(next);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Read-only diagnostics failed.");
+    } finally { setDiagnosing(false); }
+  }
+
   async function updateDevice(deviceId: string, patch: Partial<DeviceRecord>) {
     const next = devices.map((device) => device.id === deviceId ? { ...device, ...patch } : device);
     await saveInventory(next);
@@ -131,9 +153,14 @@ export default function App() {
             <p className="eyebrow">WORKSPACE STATUS</p>
             <h2>Your device fleet, in one place.</h2>
             <p className="muted">Discover and organise Android devices you own or are authorised to administer.</p>
-            <button className="primary-button" onClick={discoverDevices} disabled={discovering}>
-              {discovering ? "Scanning devices..." : "Discover Android devices"}
-            </button>
+            <div className="welcome-actions">
+              <button className="primary-button" onClick={discoverDevices} disabled={discovering || diagnosing}>
+                {discovering ? "Scanning devices..." : "Discover Android devices"}
+              </button>
+              <button className="secondary-button" onClick={diagnoseOnlineDevices} disabled={diagnosing || onlineCount === 0}>
+                {diagnosing ? "Reading device info..." : "Run read-only diagnostics"}
+              </button>
+            </div>
             {error && <p className="error-message" role="alert">{error}</p>}
           </div>
           <div className="welcome-symbol">PF</div>
@@ -172,10 +199,11 @@ export default function App() {
             <>
               <div className="device-table-wrap">
                 <table className="device-table">
-                  <thead><tr><th>Device</th><th>Serial</th><th>Connection</th><th>Group</th><th>Labels</th><th>Last seen</th></tr></thead>
+                  <thead><tr><th>Device</th><th>Android</th><th>Serial</th><th>Connection</th><th>Group</th><th>Labels</th><th>Last seen</th></tr></thead>
                   <tbody>{visibleDevices.map((device) => (
                     <tr key={device.id}>
                       <td>{device.model || "Android device"}</td>
+                      <td>{device.androidVersion || "—"}</td>
                       <td className="serial-cell">{device.serial}</td>
                       <td><span className={`state-pill state-${device.connectionState}`}>{device.connectionState}</span></td>
                       <td><input className="table-input" aria-label={`Group for ${device.serial}`} placeholder="Add group" value={groupDrafts[device.id] ?? device.groupIds[0] ?? ""} onChange={(event) => setGroupDrafts((current) => ({ ...current, [device.id]: event.target.value }))} onBlur={(event) => { const value = event.currentTarget.value.trim(); void updateDevice(device.id, { groupIds: value ? [value] : [] }); }} /></td>
@@ -192,6 +220,15 @@ export default function App() {
             </>
           )}
         </section>
+
+        {diagnosticResults.length > 0 && <section className="content-card" id="activity">
+          <div className="section-heading"><div><p className="eyebrow">LATEST RUN</p><h2>Read-only diagnostics</h2></div><span className="subtle-tag">{diagnosticResults.filter((item) => item.ok).length} / {diagnosticResults.length} SUCCESS</span></div>
+          <div className="diagnostic-list">{diagnosticResults.map((item) => <div className="diagnostic-row" key={item.serial}>
+            <span className={item.ok ? "diagnostic-ok" : "diagnostic-failed"}>{item.ok ? "SUCCESS" : "FAILED"}</span>
+            <strong>{item.serial}</strong>
+            <span>{item.ok ? [item.model, item.androidVersion ? "Android " + item.androidVersion : ""].filter(Boolean).join(" · ") : item.error}</span>
+          </div>)}</div>
+        </section>}
 
         <footer><span>PHONE FARM · v0.1.0 foundation</span><span>For authorised device administration and testing</span></footer>
       </main>
