@@ -1,11 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import type { DeviceRecord } from "../../shared/device";
+import { deviceRecordsToCsv, filterDeviceRecords, paginateDeviceRecords } from "../../shared/fleet";
 
 const PAGE_SIZE = 100;
-
-function csvCell(value: string): string {
-  return `"${value.replace(/"/g, '""')}"`;
-}
 
 export default function App() {
   const [devices, setDevices] = useState<DeviceRecord[]>([]);
@@ -85,26 +82,13 @@ export default function App() {
   }
 
   const groups = useMemo(() => Array.from(new Set(devices.flatMap((device) => device.groupIds).filter(Boolean))).sort(), [devices]);
-  const filteredDevices = useMemo(() => {
-    const needle = search.trim().toLowerCase();
-    return devices.filter((device) => {
-      const matchesSearch = !needle || [device.serial, device.model ?? "", ...device.labels, ...device.groupIds].some((value) => value.toLowerCase().includes(needle));
-      const matchesStatus = statusFilter === "all" || device.connectionState === statusFilter;
-      const matchesGroup = groupFilter === "all" || device.groupIds.includes(groupFilter);
-      return matchesSearch && matchesStatus && matchesGroup;
-    });
-  }, [devices, search, statusFilter, groupFilter]);
+  const filteredDevices = useMemo(() => filterDeviceRecords(devices, { search, status: statusFilter, group: groupFilter }), [devices, search, statusFilter, groupFilter]);
   const pageCount = Math.max(1, Math.ceil(filteredDevices.length / PAGE_SIZE));
-  const visibleDevices = filteredDevices.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+  const visibleDevices = paginateDeviceRecords(filteredDevices, page, PAGE_SIZE);
   const onlineCount = devices.filter((device) => device.connectionState === "online").length;
 
   function exportCsv() {
-    const header = ["Model", "Serial", "Connection", "Groups", "Labels", "First seen", "Last seen"];
-    const rows = filteredDevices.map((device) => [
-      device.model ?? "Android device", device.serial, device.connectionState,
-      device.groupIds.join("; "), device.labels.join("; "), device.firstSeenAt, device.lastSeenAt
-    ]);
-    const csv = [header, ...rows].map((row) => row.map((value) => csvCell(String(value))).join(",")).join("\r\n");
+    const csv = deviceRecordsToCsv(filteredDevices);
     const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
