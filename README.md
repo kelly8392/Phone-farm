@@ -15,11 +15,10 @@ This repository is the source of truth. Development, CI, build artifacts, and re
 - Display connection and basic device-health status.
 - Run allowlisted, read-only model and Android-version diagnostics on authorised online devices, with a maximum of three concurrent device workers and a 100-device batch cap.
 - Organise devices into groups and labels, then search and filter the fleet.
-- Export the filtered device inventory to CSV.
 - Display large inventories in pages of 100 records.
 - Planned: queue safe, operator-approved diagnostic and maintenance tasks.
 - Keep a bounded local audit trail of read-only diagnostic results (up to 10,000 stored records).
-- Export the filtered fleet inventory to CSV.
+- Export the filtered device inventory to CSV.
 - Build a downloadable Windows installer through GitHub Actions.
 
 ## Responsible-use boundary
