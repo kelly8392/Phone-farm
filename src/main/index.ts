@@ -2,9 +2,58 @@ import { app, BrowserWindow, ipcMain } from "electron";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { join } from "node:path";
+import { readFile, mkdir, rename, writeFile } from "node:fs/promises";
 import { parseAdbDevices } from "../shared/adb";
+import type { DeviceRecord } from "../shared/device";
 
 const execFileAsync = promisify(execFile);
+const deviceStorePath = () => join(app.getPath("userData"), "devices.json");
+
+function isDeviceRecord(value: unknown): value is DeviceRecord {
+  if (!value || typeof value !== "object") return false;
+  const record = value as Record<string, unknown>;
+  return typeof record.id === "string" &&
+    typeof record.serial === "string" &&
+    ["online", "offline", "unauthorised", "unknown"].includes(String(record.connectionState)) &&
+    Array.isArray(record.groupIds) && record.groupIds.every((item) => typeof item === "string") &&
+    Array.isArray(record.labels) && record.labels.every((item) => typeof item === "string") &&
+    typeof record.firstSeenAt === "string" &&
+    typeof record.lastSeenAt === "string" &&
+    (record.model === undefined || typeof record.model === "string") &&
+    (record.androidVersion === undefined || typeof record.androidVersion === "string");
+}
+
+ipcMain.handle("devices:load", async () => {
+  try {
+    const raw = await readFile(deviceStorePath(), "utf8");
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length > 100_000 || !parsed.every(isDeviceRecord)) {
+      return { ok: false as const, devices: [], error: "The local device inventory is invalid. The original file was left untouched." };
+    }
+    return { ok: true as const, devices: parsed };
+  } catch (error) {
+    if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") {
+      return { ok: true as const, devices: [] };
+    }
+    return { ok: false as const, devices: [], error: "Could not read the local device inventory." };
+  }
+});
+
+ipcMain.handle("devices:save", async (_event, input: unknown) => {
+  if (!Array.isArray(input) || input.length > 100_000 || !input.every(isDeviceRecord)) {
+    return { ok: false as const, error: "Invalid device inventory; nothing was saved." };
+  }
+  const target = deviceStorePath();
+  const temporary = target + ".tmp";
+  try {
+    await mkdir(app.getPath("userData"), { recursive: true });
+    await writeFile(temporary, JSON.stringify(input, null, 2), "utf8");
+    await rename(temporary, target);
+    return { ok: true as const };
+  } catch {
+    return { ok: false as const, error: "Could not save the local device inventory." };
+  }
+});
 
 ipcMain.handle("devices:discover", async () => {
   try {
