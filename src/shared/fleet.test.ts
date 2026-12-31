@@ -21,6 +21,11 @@ describe("fleet helpers", () => {
     expect(paginateDeviceRecords(devices, 0, 0)).toEqual([devices[0]]);
   });
 
+  it("neutralises spreadsheet formula prefixes in exported values", () => {
+    const csv = deviceRecordsToCsv([{ ...devices[0], model: "=HYPERLINK(\"https://example.com\")" }]);
+    expect(csv).toContain('"\'=HYPERLINK(""https://example.com"")"');
+  });
+
   it("exports CSV with escaped quotes and stable headers", () => {
     const csv = deviceRecordsToCsv([{ ...devices[0], model: 'Pixel "Pro"' }]);
     expect(csv.split("\r\n")[0]).toBe('"Model","Serial","Connection","Groups","Labels","First seen","Last seen"');
