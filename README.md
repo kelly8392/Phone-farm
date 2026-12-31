@@ -13,6 +13,7 @@ This repository is the source of truth. Development, CI, build artifacts, and re
 - Register and organise authorised Android devices.
 - Discover connected devices through Android Debug Bridge (ADB).
 - Display connection and basic device-health status.
+- Run allowlisted, read-only model and Android-version diagnostics on authorised online devices, with a maximum of three concurrent device workers and a 100-device batch cap.
 - Organise devices into groups and labels, then search and filter the fleet.
 - Export the filtered device inventory to CSV.
 - Display large inventories in pages of 100 records.
@@ -40,4 +41,4 @@ See [docs/architecture.md](docs/architecture.md), [docs/security.md](docs/securi
 
 ## Current limitations
 
-The current foundation includes ADB discovery, validated local JSON inventory persistence, device groups and labels, search and status/group filters, paginated inventory display, CSV export, a Windows installer workflow, and automated type-checks/tests. The inventory survives app restarts and retains previously registered devices when they are temporarily disconnected. Task execution, audit history, migration to indexed SQLite storage, and hardware performance testing remain future phases. The 100,000-record target is not yet load-tested.
+The current foundation includes ADB discovery, validated local JSON inventory persistence, device groups and labels, search and status/group filters, paginated inventory display, CSV export, a Windows installer workflow, and automated type-checks/tests. The inventory survives app restarts and retains previously registered devices when they are temporarily disconnected. General task scheduling, cancellation, persistent audit history, migration to indexed SQLite storage, and hardware performance testing remain future phases. The current diagnostics action is read-only and bounded. The 100,000-record target is not yet load-tested.
