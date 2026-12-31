@@ -1,7 +1,8 @@
 export async function mapWithConcurrency<T, R>(
   items: T[],
   concurrency: number,
-  task: (item: T, index: number) => Promise<R>
+  task: (item: T, index: number, signal?: AbortSignal) => Promise<R>,
+  signal?: AbortSignal
 ): Promise<R[]> {
   if (items.length === 0) return [];
   const workerCount = Math.min(items.length, Math.max(1, Math.floor(concurrency)));
@@ -12,7 +13,7 @@ export async function mapWithConcurrency<T, R>(
     while (true) {
       const index = nextIndex++;
       if (index >= items.length) return;
-      results[index] = await task(items[index]!, index);
+      results[index] = await task(items[index]!, index, signal);
     }
   }
 
