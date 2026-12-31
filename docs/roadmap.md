@@ -17,7 +17,7 @@
 - [x] Register, group, label, search, and filter device records.
 - [x] Paginated inventory display (100 records per page).
 - [x] CSV export of the filtered inventory.
-- [ ] Rename and archive device records.
+- [x] Rename, archive, and restore device records.
 
 ## Phase 3: Android connectivity
 - [x] Discover connected Android devices through ADB.
