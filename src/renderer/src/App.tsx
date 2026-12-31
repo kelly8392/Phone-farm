@@ -230,7 +230,7 @@ export default function App() {
                       <td><input className="table-input" aria-label={`Group for ${device.serial}`} placeholder="Add group" value={groupDrafts[device.id] ?? device.groupIds[0] ?? ""} onChange={(event) => setGroupDrafts((current) => ({ ...current, [device.id]: event.target.value }))} onBlur={(event) => { const value = event.currentTarget.value.trim(); void updateDevice(device.id, { groupIds: value ? [value] : [] }); }} /></td>
                       <td><input className="table-input" aria-label={`Labels for ${device.serial}`} placeholder="label, label" value={labelDrafts[device.id] ?? device.labels.join(", ")} onChange={(event) => setLabelDrafts((current) => ({ ...current, [device.id]: event.target.value }))} onBlur={(event) => { const labels = Array.from(new Set(event.currentTarget.value.split(",").map((label) => label.trim()).filter(Boolean))); void updateDevice(device.id, { labels }); }} /></td>
                       <td>{new Date(device.lastSeenAt).toLocaleTimeString()}</td>
-                      <td><button className="secondary-button" onClick={() => void updateDevice(device.id, { archived: !device.archived })}>{device.archived ? "Restore" : "Archive"}</button></td>
+                      <td><button className="secondary-button" onClick={() => { void updateDevice(device.id, { archived: !device.archived }); setPage(0); }}>{device.archived ? "Restore" : "Archive"}</button></td>
                     </tr>
                   ))}</tbody>
                 </table>
