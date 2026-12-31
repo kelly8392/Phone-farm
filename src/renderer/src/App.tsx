@@ -15,6 +15,8 @@ export default function App() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [groupFilter, setGroupFilter] = useState("all");
   const [page, setPage] = useState(0);
+  const [groupDrafts, setGroupDrafts] = useState<Record<string, string>>({});
+  const [labelDrafts, setLabelDrafts] = useState<Record<string, string>>({});
 
   useEffect(() => {
     let active = true;
@@ -192,8 +194,8 @@ export default function App() {
                       <td>{device.model || "Android device"}</td>
                       <td className="serial-cell">{device.serial}</td>
                       <td><span className={`state-pill state-${device.connectionState}`}>{device.connectionState}</span></td>
-                      <td><input className="table-input" aria-label={`Group for ${device.serial}`} placeholder="Add group" value={device.groupIds[0] ?? ""} onChange={(event) => void updateDevice(device.id, { groupIds: event.target.value.trim() ? [event.target.value.trim()] : [] })} /></td>
-                      <td><input className="table-input" aria-label={`Labels for ${device.serial}`} placeholder="label, label" value={device.labels.join(", ")} onChange={(event) => void updateDevice(device.id, { labels: Array.from(new Set(event.target.value.split(",").map((label) => label.trim()).filter(Boolean))) })} /></td>
+                      <td><input className="table-input" aria-label={`Group for ${device.serial}`} placeholder="Add group" value={groupDrafts[device.id] ?? device.groupIds[0] ?? ""} onChange={(event) => setGroupDrafts((current) => ({ ...current, [device.id]: event.target.value }))} onBlur={(event) => { const value = event.currentTarget.value.trim(); void updateDevice(device.id, { groupIds: value ? [value] : [] }); }} /></td>
+                      <td><input className="table-input" aria-label={`Labels for ${device.serial}`} placeholder="label, label" value={labelDrafts[device.id] ?? device.labels.join(", ")} onChange={(event) => setLabelDrafts((current) => ({ ...current, [device.id]: event.target.value }))} onBlur={(event) => { const labels = Array.from(new Set(event.currentTarget.value.split(",").map((label) => label.trim()).filter(Boolean))); void updateDevice(device.id, { labels }); }} /></td>
                       <td>{new Date(device.lastSeenAt).toLocaleTimeString()}</td>
                     </tr>
                   ))}</tbody>
