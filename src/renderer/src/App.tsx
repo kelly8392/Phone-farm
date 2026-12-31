@@ -8,7 +8,6 @@ export default function App() {
   const [devices, setDevices] = useState<DeviceRecord[]>([]);
   const [discovering, setDiscovering] = useState(false);
   const [diagnosing, setDiagnosing] = useState(false);
-  const [diagnosticResults, setDiagnosticResults] = useState<Array<{ serial: string; ok: boolean; model?: string; androidVersion?: string; error?: string }>>([]);
   const [activityRecords, setActivityRecords] = useState<Array<{ id: string; serial: string; status: "success" | "failed"; message: string; createdAt: string }>>([]);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -95,7 +94,6 @@ export default function App() {
     try {
       const result = await window.phoneFarm.runDiagnostics(targets.map((device) => device.serial));
       if (!result.ok) { setError(result.error); return; }
-      setDiagnosticResults(result.results);
       const history = await window.phoneFarm.loadActivity();
       if (history.ok) setActivityRecords(history.records);
       const updates = new Map<string, { serial: string; ok: true; model: string; androidVersion: string }>();
@@ -237,7 +235,7 @@ export default function App() {
 
         {activityRecords.length > 0 && <section className="content-card" id="activity">
           <div className="section-heading"><div><p className="eyebrow">LOCAL AUDIT TRAIL</p><h2>Recent activity</h2></div><span className="subtle-tag">{activityRecords.length} RECENT RECORDS</span></div>
-          <div className="diagnostic-list">{activityRecords.map((item) => <div className="diagnostic-row" key={item.id}>
+          <div className="diagnostic-list">{activityRecords.slice(0, 50).map((item) => <div className="diagnostic-row" key={item.id}>
             <span className={item.status === "success" ? "diagnostic-ok" : "diagnostic-failed"}>{item.status.toUpperCase()}</span>
             <strong>{item.serial}</strong>
             <span>{item.message} · {new Date(item.createdAt).toLocaleString()}</span>
