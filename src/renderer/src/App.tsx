@@ -79,7 +79,7 @@ export default function App() {
     try {
       const result = await window.phoneFarm.discoverDevices();
       if (!result.ok) {
-        setError(result.error);
+        if (!silent) setError(result.error);
         return;
       }
       const currentDevices = devicesRef.current;
@@ -107,7 +107,15 @@ export default function App() {
           connectionState: "offline" as const
         }))
       ];
-      if (JSON.stringify(inventory) !== JSON.stringify(currentDevices)) await saveInventory(inventory);
+      const changed = inventory.length !== currentDevices.length || inventory.some((device) => {
+        const previous = existingBySerial.get(device.serial);
+        return !previous ||
+          previous.connectionState !== device.connectionState ||
+          previous.lastSeenAt !== device.lastSeenAt ||
+          previous.model !== device.model ||
+          previous.androidVersion !== device.androidVersion;
+      });
+      if (changed) await saveInventory(inventory);
     } catch (cause) {
       if (!silent) setError(cause instanceof Error ? cause.message : "Device discovery failed.");
     } finally {
