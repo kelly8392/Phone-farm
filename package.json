@@ -13,7 +13,8 @@
   },
   "dependencies": {
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "better-sqlite3": "^12.4.1"
   },
   "devDependencies": {
     "@types/node": "^22.13.4",
@@ -25,7 +26,8 @@
     "electron-vite": "^3.0.0",
     "typescript": "^5.7.3",
     "vite": "^6.1.0",
-    "vitest": "^3.0.5"
+    "vitest": "^3.0.5",
+    "@types/better-sqlite3": "^7.6.13"
   },
   "build": {
     "appId": "com.phonefarm.desktop",
