@@ -22,28 +22,36 @@ export class InventoryStore {
     this.db = new Database(options.databasePath);
     this.db.pragma("journal_mode = WAL");
     this.db.pragma("foreign_keys = ON");
-    this.db.exec(`
-      CREATE TABLE IF NOT EXISTS devices (
-        id TEXT PRIMARY KEY NOT NULL,
-        serial TEXT NOT NULL UNIQUE,
-        connection_state TEXT NOT NULL,
-        archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1)),
-        model TEXT,
-        display_name TEXT,
-        record_json TEXT NOT NULL,
-        updated_at TEXT NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_devices_connection_state ON devices(connection_state);
-      CREATE INDEX IF NOT EXISTS idx_devices_archived ON devices(archived);
-      CREATE INDEX IF NOT EXISTS idx_devices_model ON devices(model);
-      CREATE INDEX IF NOT EXISTS idx_devices_display_name ON devices(display_name);
-      CREATE TABLE IF NOT EXISTS inventory_metadata (
-        key TEXT PRIMARY KEY NOT NULL,
-        value TEXT NOT NULL
-      );
-    `);
+    const inventoryTableAlreadyExisted = databaseAlreadyExisted &&
+      Boolean(this.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'devices'").get());
+    const initialiseSchema = this.db.transaction(() => {
+      this.db.exec(`
+        CREATE TABLE IF NOT EXISTS devices (
+          id TEXT PRIMARY KEY NOT NULL,
+          serial TEXT NOT NULL UNIQUE,
+          connection_state TEXT NOT NULL,
+          archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1)),
+          model TEXT,
+          display_name TEXT,
+          record_json TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_devices_connection_state ON devices(connection_state);
+        CREATE INDEX IF NOT EXISTS idx_devices_archived ON devices(archived);
+        CREATE INDEX IF NOT EXISTS idx_devices_model ON devices(model);
+        CREATE INDEX IF NOT EXISTS idx_devices_display_name ON devices(display_name);
+        CREATE TABLE IF NOT EXISTS inventory_metadata (
+          key TEXT PRIMARY KEY NOT NULL,
+          value TEXT NOT NULL
+        );
+      `);
+      if (!inventoryTableAlreadyExisted) {
+        this.db.prepare("INSERT OR REPLACE INTO inventory_metadata (key, value) VALUES (?, '1')").run("legacy_json_migration_pending");
+      }
+    });
+    initialiseSchema();
     try {
-      this.migrateLegacyJson(options.legacyJsonPath, databaseAlreadyExisted);
+      this.migrateLegacyJson(options.legacyJsonPath, inventoryTableAlreadyExisted);
     } catch (error) {
       this.startupError = error instanceof Error ? error : new Error("Inventory migration failed.");
       try {
@@ -52,14 +60,15 @@ export class InventoryStore {
     }
   }
 
-  private migrateLegacyJson(legacyJsonPath: string, databaseAlreadyExisted: boolean): void {
+  private migrateLegacyJson(legacyJsonPath: string, inventoryTableAlreadyExisted: boolean): void {
     const marker = this.db.prepare("SELECT value FROM inventory_metadata WHERE key = ?").get("legacy_json_imported") as { value: string } | undefined;
     if (marker?.value === "1") return;
+    const pending = this.db.prepare("SELECT value FROM inventory_metadata WHERE key = ?").get("legacy_json_migration_pending") as { value: string } | undefined;
     const previousFailure = this.db.prepare("SELECT value FROM inventory_metadata WHERE key = ?").get("legacy_json_migration_failed") as { value: string } | undefined;
 
     // A database created by an earlier SQLite build may be intentionally empty.
     // Never resurrect records from the retained JSON recovery copy in that case.
-    if (databaseAlreadyExisted && previousFailure?.value !== "1") {
+    if (inventoryTableAlreadyExisted && pending?.value !== "1" && previousFailure?.value !== "1") {
       this.db.prepare("INSERT OR REPLACE INTO inventory_metadata (key, value) VALUES (?, '1')").run("legacy_json_imported");
       return;
     }
@@ -70,6 +79,7 @@ export class InventoryStore {
     } catch (error) {
       if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") {
         this.db.prepare("INSERT OR REPLACE INTO inventory_metadata (key, value) VALUES (?, '1')").run("legacy_json_imported");
+        this.db.prepare("DELETE FROM inventory_metadata WHERE key IN (?, ?)").run("legacy_json_migration_pending", "legacy_json_migration_failed");
         return;
       }
       throw error;
@@ -98,7 +108,7 @@ export class InventoryStore {
         });
       }
       this.db.prepare("INSERT OR REPLACE INTO inventory_metadata (key, value) VALUES (?, '1')").run("legacy_json_imported");
-      this.db.prepare("DELETE FROM inventory_metadata WHERE key = ?").run("legacy_json_migration_failed");
+      this.db.prepare("DELETE FROM inventory_metadata WHERE key IN (?, ?)").run("legacy_json_migration_pending", "legacy_json_migration_failed");
     });
     importAll(parsed);
   }
