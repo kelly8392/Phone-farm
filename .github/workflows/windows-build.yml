@@ -58,6 +58,30 @@ jobs:
           if (-not $portable) { throw "Portable executable was not generated." }
           Compress-Archive -Path $portable.FullName -DestinationPath "release/PHONE-FARM-Portable-Windows-x64.zip" -Force
 
+      - name: Smoke-test packaged Electron app and SQLite startup
+        shell: pwsh
+        run: |
+          $app = Join-Path (Get-Location) "release/win-unpacked/PHONE FARM.exe"
+          if (-not (Test-Path $app)) { throw "Packaged Electron application executable is missing." }
+          $profile = Join-Path $env:RUNNER_TEMP "phone-farm-smoke-profile"
+          New-Item -ItemType Directory -Force -Path $profile | Out-Null
+          $env:APPDATA = $profile
+          $process = Start-Process -FilePath $app -PassThru
+          try {
+            $deadline = (Get-Date).AddSeconds(25)
+            $database = $null
+            do {
+              Start-Sleep -Milliseconds 500
+              $database = Get-ChildItem -Path $profile -Filter "phone-farm.sqlite" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+            } while (-not $database -and (Get-Date) -lt $deadline -and -not $process.HasExited)
+            if (-not $database) { throw "Electron did not initialise the SQLite inventory during startup." }
+            if ($process.HasExited) { throw "PHONE FARM exited during its startup smoke test." }
+            Write-Host "Packaged Electron process stayed open and created the SQLite inventory database."
+          }
+          finally {
+            if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
+          }
+
       - name: Upload Windows packages
         uses: actions/upload-artifact@v4
         with:
