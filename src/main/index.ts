@@ -7,6 +7,7 @@ import { readFile, mkdir, rename, writeFile } from "node:fs/promises";
 import { parseAdbDevices } from "../shared/adb";
 import { isValidDeviceRecord, isValidDeviceSerial } from "../shared/device";
 import { mapWithConcurrency } from "../shared/concurrency";
+import { FleetTaskEngine } from "../shared/task-engine";
 
 const execFileAsync = promisify(execFile);
 const deviceStorePath = () => join(app.getPath("userData"), "devices.json");
@@ -14,6 +15,7 @@ const activityStorePath = () => join(app.getPath("userData"), "activity.json");
 type ActivityRecord = { id: string; kind: "device-diagnostics"; serial: string; status: "success" | "failed"; message: string; createdAt: string };
 let activityWriteQueue: Promise<void> = Promise.resolve();
 let deviceWriteQueue: Promise<void> = Promise.resolve();
+const fleetTaskEngine = new FleetTaskEngine(3, 500);
 
 async function appendActivity(records: ActivityRecord[]): Promise<void> {
   const operation = activityWriteQueue.then(async () => {
@@ -147,6 +149,58 @@ ipcMain.handle("devices:diagnose", async (_event, input: unknown) => {
         ? "ADB was not found. Install Android Platform Tools and add adb to your PATH."
         : "Could not refresh the authorised online device list."
     };
+  }
+});
+
+ipcMain.handle("tasks:list", () => ({ ok: true as const, tasks: fleetTaskEngine.list() }));
+
+ipcMain.handle("tasks:cancel", (_event, input: unknown) => {
+  if (typeof input !== "string" || input.length > 160) {
+    return { ok: false as const, error: "Invalid task identifier." };
+  }
+  const cancelled = fleetTaskEngine.cancel(input);
+  return cancelled
+    ? { ok: true as const, tasks: fleetTaskEngine.list() }
+    : { ok: false as const, error: "Task could not be cancelled; it may already be finished." };
+});
+
+ipcMain.handle("tasks:diagnose", async (_event, input: unknown) => {
+  if (!Array.isArray(input) || input.length < 1 || input.length > 100 ||
+      !input.every((serial) => typeof serial === "string" && isValidDeviceSerial(serial))) {
+    return { ok: false as const, error: "Select between 1 and 100 valid device serials." };
+  }
+
+  try {
+    const serials = Array.from(new Set(input as string[]));
+    const created = serials.map((serial) => fleetTaskEngine.enqueue(
+      "Read-only diagnostics · " + serial,
+      async (signal) => {
+        if (signal.aborted) throw new Error("Task cancelled.");
+        const { stdout } = await execFileAsync("adb", ["devices", "-l"], {
+          timeout: 10_000, maxBuffer: 1024 * 1024, windowsHide: true, signal
+        });
+        const online = parseAdbDevices(stdout).some((device) =>
+          device.serial === serial && device.connectionState === "online");
+        if (!online) throw new Error("Device is not currently authorised and online.");
+
+        const options = { timeout: 8_000, maxBuffer: 64 * 1024, windowsHide: true, signal };
+        const [modelResult, versionResult] = await Promise.all([
+          execFileAsync("adb", ["-s", serial, "shell", "getprop", "ro.product.model"], options),
+          execFileAsync("adb", ["-s", serial, "shell", "getprop", "ro.build.version.release"], options)
+        ]);
+        await appendActivity([{
+          id: randomUUID(),
+          kind: "device-diagnostics",
+          serial,
+          status: "success",
+          message: [modelResult.stdout.trim().slice(0, 160), versionResult.stdout.trim() ? "Android " + versionResult.stdout.trim().slice(0, 40) : ""].filter(Boolean).join(" · "),
+          createdAt: new Date().toISOString()
+        }]);
+      }
+    ));
+    return { ok: true as const, tasks: created, allTasks: fleetTaskEngine.list() };
+  } catch (error) {
+    return { ok: false as const, error: error instanceof Error ? error.message : "Could not queue diagnostics." };
   }
 });
 
