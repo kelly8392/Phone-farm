@@ -84,3 +84,11 @@ footer { display: flex; justify-content: space-between; margin-top: 22px; color:
 
 .filter-check { display: inline-flex; align-items: center; gap: 7px; color: #9eacc0; font-size: 11px; white-space: nowrap; }
 .filter-check input { accent-color: #c5a76b; width: 14px; height: 14px; }
+
+.task-row { grid-template-columns: 90px minmax(170px, 260px) 1fr auto; }
+.task-status { font-size: 9px; font-weight: 750; letter-spacing: .7px; }
+.task-queued { color: #e5c58a; }
+.task-running { color: #8cc9ee; }
+.task-completed { color: #8dd7b7; }
+.task-failed { color: #ff9a9a; }
+.task-cancelled { color: #9ba9bc; }
