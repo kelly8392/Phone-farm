@@ -1,0 +1,52 @@
+import { describe, expect, it, vi } from "vitest";
+import { FleetTaskEngine } from "./task-engine";
+
+describe("FleetTaskEngine", () => {
+  it("runs no more than the configured three workers", async () => {
+    const engine = new FleetTaskEngine(3);
+    let active = 0;
+    let peak = 0;
+    let finish!: () => void;
+    const gate = new Promise<void>((resolve) => { finish = resolve; });
+    for (let i = 0; i < 7; i++) {
+      engine.enqueue("diagnostic " + i, async () => {
+        active++;
+        peak = Math.max(peak, active);
+        await gate;
+        active--;
+      });
+    }
+    expect(peak).toBe(3);
+    finish();
+    await vi.waitFor(() => expect(engine.list().filter((task) => task.status === "completed")).toHaveLength(7));
+    expect(peak).toBe(3);
+  });
+
+  it("cancels queued work without executing it", () => {
+    const engine = new FleetTaskEngine(1);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    engine.enqueue("active", async () => gate);
+    const queued = engine.enqueue("queued", async () => { throw new Error("must not run"); });
+    expect(engine.cancel(queued.id)).toBe(true);
+    expect(engine.list().find((task) => task.id === queued.id)?.status).toBe("cancelled");
+    release();
+  });
+
+  it("passes an abort signal to running work", async () => {
+    const engine = new FleetTaskEngine(1);
+    let observedSignal: AbortSignal | undefined;
+    const task = engine.enqueue("cancellable", async (signal) => {
+      observedSignal = signal;
+      await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));
+    });
+    expect(engine.cancel(task.id)).toBe(true);
+    expect(observedSignal?.aborted).toBe(true);
+  });
+
+  it("rejects unsafe concurrency settings and blank labels", () => {
+    expect(() => new FleetTaskEngine(4)).toThrow();
+    const engine = new FleetTaskEngine();
+    expect(() => engine.enqueue(" ", async () => undefined)).toThrow();
+  });
+});
