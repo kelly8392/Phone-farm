@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseAdbDevices } from "./adb";
+import { parseAdbDevices, readAdbDevicesWithRetry } from "./adb";
 
 describe("parseAdbDevices", () => {
   it("parses online, offline, and unauthorised devices", () => {
@@ -16,5 +16,36 @@ describe("parseAdbDevices", () => {
 
   it("ignores daemon chatter and empty lines", () => {
     expect(parseAdbDevices("* daemon started successfully *\nList of devices attached\n\n")).toEqual([]);
+  });
+});
+
+describe("readAdbDevicesWithRetry", () => {
+  it("retries one transient failure and returns the next successful result", async () => {
+    let calls = 0;
+    const waits: number[] = [];
+    const result = await readAdbDevicesWithRetry(
+      async () => {
+        calls += 1;
+        if (calls === 1) throw new Error("temporary ADB failure");
+        return "List of devices attached\\n";
+      },
+      async (milliseconds) => { waits.push(milliseconds); }
+    );
+    expect(result).toContain("List of devices attached");
+    expect(calls).toBe(2);
+    expect(waits).toEqual([500]);
+  });
+
+  it("stops after two failed attempts and returns the final error", async () => {
+    let calls = 0;
+    const finalError = new Error("ADB unavailable");
+    await expect(readAdbDevicesWithRetry(
+      async () => {
+        calls += 1;
+        throw calls === 1 ? new Error("temporary failure") : finalError;
+      },
+      async () => undefined
+    )).rejects.toBe(finalError);
+    expect(calls).toBe(2);
   });
 });
