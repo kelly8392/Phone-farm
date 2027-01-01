@@ -1,6 +1,6 @@
 {
   "name": "phone-farm",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Local-first authorised Android device fleet management desktop app",
   "main": "out/main/index.js",
@@ -9,7 +9,8 @@
     "build": "electron-vite build",
     "typecheck": "tsc --noEmit",
     "package:win": "npm run build && electron-builder --win nsis portable --publish never",
-    "test": "vitest run"
+    "test": "vitest run",
+    "postinstall": "electron-builder install-app-deps"
   },
   "dependencies": {
     "react": "^19.0.0",
