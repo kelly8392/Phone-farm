@@ -204,7 +204,7 @@ export default function App() {
             <h2>Your device fleet, in one place.</h2>
             <p className="muted">Discover and organise Android devices you own or are authorised to administer.</p>
             <div className="welcome-actions">
-              <button className="primary-button" onClick={discoverDevices} disabled={discovering || diagnosing}>
+              <button className="primary-button" onClick={() => { void discoverDevices(); }} disabled={discovering || diagnosing}>
                 {discovering ? "Scanning devices..." : "Discover Android devices"}
               </button>
               <button className="secondary-button" onClick={diagnoseOnlineDevices} disabled={diagnosing || onlineCount === 0}>
