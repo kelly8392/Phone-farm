@@ -36,6 +36,17 @@ describe("readAdbDevicesWithRetry", () => {
     expect(waits).toEqual([500]);
   });
 
+  it("does not retry when the ADB executable is missing", async () => {
+    let calls = 0;
+    let waits = 0;
+    const missing = Object.assign(new Error("not found"), { code: "ENOENT" });
+    await expect(readAdbDevicesWithRetry(
+      async () => { calls += 1; throw missing; },
+      async () => { waits += 1; }
+    )).rejects.toBe(missing);
+    expect(calls).toBe(1);
+    expect(waits).toBe(0);
+  });
   it("stops after two failed attempts and returns the final error", async () => {
     let calls = 0;
     const finalError = new Error("ADB unavailable");
