@@ -46,16 +46,20 @@ export class InventoryStore {
       this.migrateLegacyJson(options.legacyJsonPath, databaseAlreadyExisted);
     } catch (error) {
       this.startupError = error instanceof Error ? error : new Error("Inventory migration failed.");
+      try {
+        this.db.prepare("INSERT OR REPLACE INTO inventory_metadata (key, value) VALUES (?, '1')").run("legacy_json_migration_failed");
+      } catch { /* Preserve the original startup error if metadata cannot be written. */ }
     }
   }
 
   private migrateLegacyJson(legacyJsonPath: string, databaseAlreadyExisted: boolean): void {
     const marker = this.db.prepare("SELECT value FROM inventory_metadata WHERE key = ?").get("legacy_json_imported") as { value: string } | undefined;
     if (marker?.value === "1") return;
+    const previousFailure = this.db.prepare("SELECT value FROM inventory_metadata WHERE key = ?").get("legacy_json_migration_failed") as { value: string } | undefined;
 
     // A database created by an earlier SQLite build may be intentionally empty.
     // Never resurrect records from the retained JSON recovery copy in that case.
-    if (databaseAlreadyExisted) {
+    if (databaseAlreadyExisted && previousFailure?.value !== "1") {
       this.db.prepare("INSERT OR REPLACE INTO inventory_metadata (key, value) VALUES (?, '1')").run("legacy_json_imported");
       return;
     }
@@ -94,6 +98,7 @@ export class InventoryStore {
         });
       }
       this.db.prepare("INSERT OR REPLACE INTO inventory_metadata (key, value) VALUES (?, '1')").run("legacy_json_imported");
+      this.db.prepare("DELETE FROM inventory_metadata WHERE key = ?").run("legacy_json_migration_failed");
     });
     importAll(parsed);
   }
