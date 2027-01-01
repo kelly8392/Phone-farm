@@ -107,7 +107,7 @@ export default function App() {
           connectionState: "offline" as const
         }))
       ];
-      await saveInventory(inventory);
+      if (JSON.stringify(inventory) !== JSON.stringify(currentDevices)) await saveInventory(inventory);
     } catch (cause) {
       if (!silent) setError(cause instanceof Error ? cause.message : "Device discovery failed.");
     } finally {
