@@ -32,7 +32,8 @@ export class FleetTaskEngine {
     private readonly concurrency = 3,
     private readonly maxQueued = 500,
     private readonly maxRetained = 1_000,
-    private readonly onChange?: (tasks: FleetTaskSnapshot[]) => void
+    private readonly onChange?: (tasks: FleetTaskSnapshot[]) => void,
+    private readonly taskTimeoutMs = 60_000
   ) {
     if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 3) {
       throw new Error("Fleet task concurrency must be between 1 and 3.");
@@ -42,6 +43,9 @@ export class FleetTaskEngine {
     }
     if (!Number.isInteger(maxRetained) || maxRetained < 100 || maxRetained > 10_000) {
       throw new Error("Fleet task history limit must be between 100 and 10,000.");
+    }
+    if (!Number.isInteger(taskTimeoutMs) || taskTimeoutMs < 10 || taskTimeoutMs > 300_000) {
+      throw new Error("Fleet task timeout must be between 10 and 300,000 milliseconds.");
     }
   }
 
@@ -143,6 +147,14 @@ export class FleetTaskEngine {
       task.controller = controller;
       task.snapshot.status = "running";
       task.snapshot.startedAt = new Date().toISOString();
+      const timeout = setTimeout(() => {
+        if (task.snapshot.status !== "running") return;
+        task.snapshot.status = "failed";
+        task.snapshot.error = `Task timed out after ${this.taskTimeoutMs} ms.`;
+        task.snapshot.finishedAt = new Date().toISOString();
+        controller.abort();
+        this.notify();
+      }, this.taskTimeoutMs);
 
       void task.execute(controller.signal)
         .then(() => {
@@ -155,7 +167,8 @@ export class FleetTaskEngine {
           }
         })
         .finally(() => {
-          if (task.snapshot.status !== "cancelled") task.snapshot.finishedAt = new Date().toISOString();
+          clearTimeout(timeout);
+          if (task.snapshot.status !== "cancelled" && !task.snapshot.finishedAt) task.snapshot.finishedAt = new Date().toISOString();
           this.active--;
           if (task.resourceKey) this.lockedResources.delete(task.resourceKey);
           this.pruneFinished();
