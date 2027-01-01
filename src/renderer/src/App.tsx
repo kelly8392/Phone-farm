@@ -32,6 +32,8 @@ export default function App() {
       else setError(result.error);
     }).catch(() => {
       if (active) setError("Could not load the saved device inventory.");
+    }).finally(() => {
+      if (active) setInventoryLoaded(true);
     });
     return () => { active = false; };
   }, []);
@@ -70,9 +72,10 @@ export default function App() {
     return true;
   }
 
-  async function discoverDevices() {
-    setDiscovering(true);
-    setError(null);
+  async function discoverDevices(silent = false) {
+    if (discoveryInFlight.current) return;
+    discoveryInFlight.current = true;
+    if (!silent) { setDiscovering(true); setError(null); }
     try {
       const result = await window.phoneFarm.discoverDevices();
       if (!result.ok) {
@@ -93,7 +96,7 @@ export default function App() {
           groupIds: previous?.groupIds ?? [],
           labels: previous?.labels ?? [],
           firstSeenAt: previous?.firstSeenAt ?? device.firstSeenAt,
-          lastSeenAt: discoveredAt
+          lastSeenAt: silent && previous?.connectionState === "online" ? previous.lastSeenAt : discoveredAt
         };
       });
       const seen = new Set(refreshed.map((device) => device.serial));
@@ -106,11 +109,21 @@ export default function App() {
       ];
       await saveInventory(inventory);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Device discovery failed.");
+      if (!silent) setError(cause instanceof Error ? cause.message : "Device discovery failed.");
     } finally {
-      setDiscovering(false);
+      discoveryInFlight.current = false;
+      if (!silent) setDiscovering(false);
     }
   }
+
+  useEffect(() => {
+    if (!inventoryLoaded) return;
+    let active = true;
+    const monitor = () => { if (active) void discoverDevices(true); };
+    monitor();
+    const timer = window.setInterval(monitor, 10000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [inventoryLoaded]);
 
   async function diagnoseOnlineDevices() {
     const targets = devices.filter((device) => device.connectionState === "online" && !device.archived).slice(0, 100);
