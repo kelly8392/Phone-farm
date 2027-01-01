@@ -40,6 +40,32 @@ describe("SQLite inventory store", () => {
     store.close();
   });
 
+  it("does not resurrect a retained JSON backup after the SQLite inventory is intentionally emptied", () => {
+    const paths = setup();
+    writeFileSync(paths.legacyJsonPath, JSON.stringify([record(1)]), "utf8");
+    const first = new InventoryStore(paths);
+    expect(first.load()).toHaveLength(1);
+    first.save([]);
+    first.close();
+
+    const second = new InventoryStore(paths);
+    expect(second.load()).toEqual([]);
+    second.close();
+  });
+
+  it("retries a failed legacy migration after the source JSON is repaired", () => {
+    const paths = setup();
+    writeFileSync(paths.legacyJsonPath, JSON.stringify([{ id: "invalid" }]), "utf8");
+    const first = new InventoryStore(paths);
+    expect(() => first.load()).toThrow(/Legacy device inventory is invalid/);
+    first.close();
+
+    writeFileSync(paths.legacyJsonPath, JSON.stringify([record(7)]), "utf8");
+    const second = new InventoryStore(paths);
+    expect(second.load()).toEqual([record(7)]);
+    second.close();
+  });
+
   it("does not overwrite a populated database from a stale JSON backup", () => {
     const paths = setup();
     writeFileSync(paths.legacyJsonPath, JSON.stringify([record(1)]), "utf8");
