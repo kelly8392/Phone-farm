@@ -49,6 +49,7 @@ export async function readAdbDevicesWithRetry(
       return await read();
     } catch (error) {
       lastError = error;
+      if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") throw error;
       if (attempt === 0) await wait(500);
     }
   }
