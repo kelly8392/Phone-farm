@@ -238,7 +238,8 @@ ipcMain.handle("tasks:diagnose", async (_event, input: unknown) => {
           }
           throw error;
         }
-      }
+      },
+      serial
     ));
     return { ok: true as const, tasks: created, allTasks: fleetTaskEngine.list() };
   } catch (error) {
