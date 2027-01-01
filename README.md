@@ -16,7 +16,7 @@ This repository is the source of truth. Development, CI, build artifacts, and re
 - Run allowlisted, read-only model and Android-version diagnostics on authorised online devices, with a maximum of three concurrent device workers and a 100-device batch cap.
 - Rename devices, archive or restore records, organise groups and labels, then search and filter the fleet.
 - Display large inventories in pages of 100 records.
-- Planned: queue safe, operator-approved diagnostic and maintenance tasks.
+- Queue operator-approved, read-only diagnostic tasks with live queued/running/completed/failed/cancelled states, cancellation, and a maximum of three concurrent workers.
 - Keep a bounded local audit trail of read-only diagnostic results (up to 10,000 stored records).
 - Export the filtered device inventory to CSV.
 - Build a downloadable Windows installer through GitHub Actions.
@@ -40,4 +40,4 @@ See [Windows installation](docs/installation.md), [architecture](docs/architectu
 
 ## Current limitations
 
-The current foundation includes ADB discovery, validated local JSON inventory persistence, device groups and labels, search and status/group filters, paginated inventory display, CSV export, a Windows installer workflow, and automated type-checks/tests. The inventory survives app restarts and retains previously registered devices when they are temporarily disconnected. General task scheduling and cancellation, migration to indexed SQLite storage, and hardware performance testing remain future phases. The current diagnostics action is read-only and bounded. Automated tests now round-trip 100,000 records through local JSON storage and exercise in-memory filtering/pagination, but full desktop-app performance and real-world hardware capacity are not yet benchmarked; the 100,000-record target is not certified.
+The current foundation includes ADB discovery, validated local JSON inventory persistence, device groups and labels, search and status/group filters, paginated inventory display, CSV export, a Windows installer and portable package workflow, and automated type-checks/tests. The inventory survives app restarts and retains previously registered devices when they are temporarily disconnected. The local task queue supports read-only diagnostic jobs, live status display, cancellation, queue back-pressure, and up to three concurrent workers. Task queue history is currently session-only; persistent task lifecycle history, indexed SQLite storage, per-device locking, recovery after app restart, and hardware performance testing remain future phases. Automated tests now round-trip 100,000 records through local JSON storage and exercise in-memory filtering/pagination, but full desktop-app performance and real-world hardware capacity are not yet benchmarked; the 100,000-record target is not certified.
