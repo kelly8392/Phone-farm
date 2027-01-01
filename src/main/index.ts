@@ -14,6 +14,7 @@ const execFileAsync = promisify(execFile);
 const deviceStorePath = () => join(app.getPath("userData"), "devices.json");
 const inventoryDatabasePath = () => join(app.getPath("userData"), "phone-farm.sqlite");
 let inventoryStore: InventoryStore | null = null;
+let inventoryStartupError: string | null = null;
 const activityStorePath = () => join(app.getPath("userData"), "activity.json");
 const taskStorePath = () => join(app.getPath("userData"), "tasks.json");
 type ActivityRecord = { id: string; kind: "device-diagnostics"; serial: string; status: "success" | "failed"; message: string; createdAt: string };
@@ -87,7 +88,7 @@ ipcMain.handle("activity:load", async () => {
 
 ipcMain.handle("devices:load", () => {
   try {
-    if (!inventoryStore) return { ok: false as const, devices: [], error: "The local inventory database is not ready." };
+    if (!inventoryStore) return { ok: false as const, devices: [], error: inventoryStartupError ?? "The local inventory database is not ready." };
     return { ok: true as const, devices: inventoryStore.load() };
   } catch {
     return { ok: false as const, devices: [], error: "Could not read the local SQLite device inventory. Existing recovery files were left untouched." };
@@ -281,7 +282,11 @@ function createWindow(): void {
 }
 
 app.whenReady().then(async () => {
-  inventoryStore = new InventoryStore({ databasePath: inventoryDatabasePath(), legacyJsonPath: deviceStorePath() });
+  try {
+    inventoryStore = new InventoryStore({ databasePath: inventoryDatabasePath(), legacyJsonPath: deviceStorePath() });
+  } catch {
+    inventoryStartupError = "Could not open the local SQLite inventory. Existing inventory files were not modified.";
+  }
   await restoreTaskHistory();
   createWindow();
   app.on("activate", () => {
