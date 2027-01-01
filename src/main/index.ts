@@ -172,30 +172,46 @@ ipcMain.handle("tasks:diagnose", async (_event, input: unknown) => {
 
   try {
     const serials = Array.from(new Set(input as string[]));
+    const activeTasks = fleetTaskEngine.list().filter((task) => task.status === "queued" || task.status === "running");
+    if (activeTasks.length + serials.length > 500) {
+      return { ok: false as const, error: "The task queue has insufficient free capacity for this batch." };
+    }
+    const activeLabels = new Set(activeTasks.map((task) => task.label));
+    if (serials.some((serial) => activeLabels.has("Read-only diagnostics · " + serial))) {
+      return { ok: false as const, error: "A diagnostics task is already queued or running for one of these devices." };
+    }
     const created = serials.map((serial) => fleetTaskEngine.enqueue(
       "Read-only diagnostics · " + serial,
       async (signal) => {
-        if (signal.aborted) throw new Error("Task cancelled.");
-        const { stdout } = await execFileAsync("adb", ["devices", "-l"], {
-          timeout: 10_000, maxBuffer: 1024 * 1024, windowsHide: true, signal
-        });
-        const online = parseAdbDevices(stdout).some((device) =>
-          device.serial === serial && device.connectionState === "online");
-        if (!online) throw new Error("Device is not currently authorised and online.");
+        try {
+          if (signal.aborted) throw new Error("Task cancelled.");
+          const { stdout } = await execFileAsync("adb", ["devices", "-l"], {
+            timeout: 10_000, maxBuffer: 1024 * 1024, windowsHide: true, signal
+          });
+          const online = parseAdbDevices(stdout).some((device) =>
+            device.serial === serial && device.connectionState === "online");
+          if (!online) throw new Error("Device is not currently authorised and online.");
 
-        const options = { timeout: 8_000, maxBuffer: 64 * 1024, windowsHide: true, signal };
-        const [modelResult, versionResult] = await Promise.all([
-          execFileAsync("adb", ["-s", serial, "shell", "getprop", "ro.product.model"], options),
-          execFileAsync("adb", ["-s", serial, "shell", "getprop", "ro.build.version.release"], options)
-        ]);
-        await appendActivity([{
-          id: randomUUID(),
-          kind: "device-diagnostics",
-          serial,
-          status: "success",
-          message: [modelResult.stdout.trim().slice(0, 160), versionResult.stdout.trim() ? "Android " + versionResult.stdout.trim().slice(0, 40) : ""].filter(Boolean).join(" · "),
-          createdAt: new Date().toISOString()
-        }]);
+          const options = { timeout: 8_000, maxBuffer: 64 * 1024, windowsHide: true, signal };
+          const [modelResult, versionResult] = await Promise.all([
+            execFileAsync("adb", ["-s", serial, "shell", "getprop", "ro.product.model"], options),
+            execFileAsync("adb", ["-s", serial, "shell", "getprop", "ro.build.version.release"], options)
+          ]);
+          await appendActivity([{
+            id: randomUUID(), kind: "device-diagnostics", serial, status: "success",
+            message: [modelResult.stdout.trim().slice(0, 160), versionResult.stdout.trim() ? "Android " + versionResult.stdout.trim().slice(0, 40) : ""].filter(Boolean).join(" · "),
+            createdAt: new Date().toISOString()
+          }]);
+        } catch (error) {
+          if (!signal.aborted) {
+            await appendActivity([{
+              id: randomUUID(), kind: "device-diagnostics", serial, status: "failed",
+              message: error instanceof Error ? error.message.slice(0, 300) : "Read-only diagnostics failed.",
+              createdAt: new Date().toISOString()
+            }]).catch(() => undefined);
+          }
+          throw error;
+        }
       }
     ));
     return { ok: true as const, tasks: created, allTasks: fleetTaskEngine.list() };
