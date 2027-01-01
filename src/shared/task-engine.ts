@@ -26,12 +26,15 @@ export class FleetTaskEngine {
   private active = 0;
   private sequence = 0;
 
-  constructor(private readonly concurrency = 3, private readonly maxQueued = 500) {
+  constructor(private readonly concurrency = 3, private readonly maxQueued = 500, private readonly maxRetained = 1_000) {
     if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 3) {
       throw new Error("Fleet task concurrency must be between 1 and 3.");
     }
     if (!Number.isInteger(maxQueued) || maxQueued < 1 || maxQueued > 10_000) {
       throw new Error("Fleet task queue limit must be between 1 and 10,000.");
+    }
+    if (!Number.isInteger(maxRetained) || maxRetained < 100 || maxRetained > 10_000) {
+      throw new Error("Fleet task history limit must be between 100 and 10,000.");
     }
   }
 
@@ -51,6 +54,7 @@ export class FleetTaskEngine {
     };
     this.tasks.set(id, { snapshot, execute });
     this.queue.push(id);
+    this.pruneFinished();
     this.pump();
     return { ...snapshot };
   }
@@ -64,6 +68,7 @@ export class FleetTaskEngine {
       if (index >= 0) this.queue.splice(index, 1);
       task.snapshot.status = "cancelled";
       task.snapshot.finishedAt = new Date().toISOString();
+      this.pruneFinished();
       return true;
     }
 
@@ -76,6 +81,17 @@ export class FleetTaskEngine {
   list(): FleetTaskSnapshot[] {
     return Array.from(this.tasks.values(), ({ snapshot }) => ({ ...snapshot }))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  private pruneFinished(): void {
+    const terminal = Array.from(this.tasks.values()).filter(({ snapshot }) =>
+      ["completed", "failed", "cancelled"].includes(snapshot.status));
+    let excess = this.tasks.size - this.maxRetained;
+    for (const task of terminal) {
+      if (excess <= 0) break;
+      this.tasks.delete(task.snapshot.id);
+      excess--;
+    }
   }
 
   private pump(): void {
@@ -102,6 +118,7 @@ export class FleetTaskEngine {
         .finally(() => {
           if (task.snapshot.status !== "cancelled") task.snapshot.finishedAt = new Date().toISOString();
           this.active--;
+          this.pruneFinished();
           this.pump();
         });
     }
