@@ -66,15 +66,21 @@ jobs:
           $profile = Join-Path $env:RUNNER_TEMP "phone-farm-smoke-profile"
           New-Item -ItemType Directory -Force -Path $profile | Out-Null
           $env:APPDATA = $profile
-          $process = Start-Process -FilePath $app -PassThru
+          $env:PHONE_FARM_USER_DATA_DIR = $profile
+          $stdout = Join-Path $profile "phone-farm-smoke.stdout.log"
+          $stderr = Join-Path $profile "phone-farm-smoke.stderr.log"
+          $process = Start-Process -FilePath $app -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
           try {
             $deadline = (Get-Date).AddSeconds(25)
             $database = $null
             do {
               Start-Sleep -Milliseconds 500
-              $database = Get-ChildItem -Path $profile -Filter "phone-farm.sqlite" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+              $database = Get-Item (Join-Path $profile "phone-farm.sqlite") -ErrorAction SilentlyContinue
             } while (-not $database -and (Get-Date) -lt $deadline -and -not $process.HasExited)
-            if (-not $database) { throw "Electron did not initialise the SQLite inventory during startup." }
+            if (-not $database) {
+              $details = if (Test-Path $stderr) { Get-Content $stderr -Raw } else { "No standard-error output was produced." }
+              throw "Electron did not initialise the SQLite inventory during startup. $details"
+            }
             if ($process.HasExited) { throw "PHONE FARM exited during its startup smoke test." }
             Write-Host "Packaged Electron process stayed open and created the SQLite inventory database."
           }
