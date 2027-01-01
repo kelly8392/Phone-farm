@@ -13,7 +13,7 @@
 - **Desktop shell:** application window, navigation, settings, and operator workflows.
 - **Fleet registry:** stable device IDs, serial aliases, labels, groups, last-seen timestamps, and connection state.
 - **Device adapter:** isolates ADB commands behind a typed interface. Future adapters must pass the same safety and capability checks.
-- **Task scheduler:** bounded queue, concurrency limit, cancellation, timeout, retry policy, and per-device lock.
+- **Task scheduler:** a tested in-process queue foundation now enforces a maximum of three workers and supports queued/running/completed/failed/cancelled states plus abort signals. It is not yet wired into the desktop IPC/UI or persistent audit pipeline; timeouts, retry policy, per-device locks, and end-to-end operator workflows remain outstanding.
 - **Local persistence:** the current version stores a validated JSON device inventory atomically under Electron's per-user application data directory. A migration to indexed SQLite storage is required before large-scale registry workloads. Sensitive values must not be stored as plaintext.
 - **Telemetry and audit:** the current app persists a bounded JSON audit trail for read-only device diagnostics. General task lifecycle events, structured logging, and diagnostic report export remain planned.
 
@@ -33,7 +33,7 @@ Use pagination and indexed queries for large registries. Apply bounded concurren
 1. Desktop shell and typed domain models. **Implemented foundation.**
 2. Local device inventory persistence. **Implemented using validated, atomic JSON writes; SQLite migration remains planned.**
 3. ADB discovery and read-only device information. **Basic discovery implemented.**
-4. Safe task queue with cancellation and audit events.
+4. Safe task queue foundation and unit tests. **Implemented; desktop integration and lifecycle audit events remain outstanding.**
 5. Fleet filters, grouping, and export.
 6. Windows packaging and CI. **Windows installer artifact builds and uploads successfully.**
 7. Hardware-based performance and reliability testing.
