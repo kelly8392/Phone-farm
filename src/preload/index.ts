@@ -27,7 +27,7 @@ export type FleetTaskQueueResult = { ok: true; tasks: FleetTaskSnapshot[]; allTa
 
 const phoneFarm = {
   appName: "PHONE FARM",
-  version: "0.2.0",
+  version: "0.2.1",
   runtime: "local" as const,
   discoverDevices: (): Promise<DeviceDiscoveryResult> =>
     ipcRenderer.invoke("devices:discover") as Promise<DeviceDiscoveryResult>,
