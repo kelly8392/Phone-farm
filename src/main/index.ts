@@ -4,7 +4,7 @@ import { promisify } from "node:util";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { readFile, mkdir, rename, writeFile } from "node:fs/promises";
-import { parseAdbDevices } from "../shared/adb";
+import { parseAdbDevices, readAdbDevicesWithRetry } from "../shared/adb";
 import { isValidDeviceRecord, isValidDeviceSerial } from "../shared/device";
 import { mapWithConcurrency } from "../shared/concurrency";
 import { FleetTaskEngine, type FleetTaskSnapshot } from "../shared/task-engine";
@@ -19,24 +19,6 @@ let deviceWriteQueue: Promise<void> = Promise.resolve();
 let taskWriteQueue: Promise<void> = Promise.resolve();
 const fleetTaskEngine = new FleetTaskEngine(3, 500, 1_000, (tasks) => { void persistTaskHistory(tasks).catch(() => undefined); });
 
-async function readAdbDeviceList(): Promise<string> {
-  let lastError: unknown;
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    try {
-      const { stdout } = await execFileAsync("adb", ["devices", "-l"], {
-        timeout: 10_000,
-        maxBuffer: 1024 * 1024,
-        windowsHide: true
-      });
-      return stdout;
-    } catch (error) {
-      lastError = error;
-      if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") throw error;
-      if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 500));
-    }
-  }
-  throw lastError;
-}
 
 async function persistTaskHistory(tasks: FleetTaskSnapshot[]): Promise<void> {
   const operation = taskWriteQueue.then(async () => {
@@ -268,7 +250,12 @@ ipcMain.handle("tasks:diagnose", async (_event, input: unknown) => {
 
 ipcMain.handle("devices:discover", async () => {
   try {
-    const stdout = await readAdbDeviceList();
+    const stdout = await readAdbDevicesWithRetry(async () => {
+      const { stdout } = await execFileAsync("adb", ["devices", "-l"], {
+        timeout: 10_000, maxBuffer: 1024 * 1024, windowsHide: true
+      });
+      return stdout;
+    });
     return { ok: true as const, devices: parseAdbDevices(stdout) };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown ADB error";
