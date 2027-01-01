@@ -33,7 +33,7 @@ Use pagination and indexed queries for large registries. Apply bounded concurren
 1. Desktop shell and typed domain models. **Implemented foundation.**
 2. Local device inventory persistence. **Implemented using validated, atomic JSON writes; SQLite migration remains planned.**
 3. ADB discovery and read-only device information. **Basic discovery implemented.**
-4. Safe task queue, typed IPC, live desktop queue, cancellation, and diagnostic audit records. **Implemented for read-only diagnostics; persistent task lifecycle history and restart recovery remain outstanding.**
+4. Safe task queue, typed IPC, live desktop queue, cancellation, per-device locks, and diagnostic audit records. **Implemented for read-only diagnostics with bounded local task-history persistence and interrupted-session recovery.**
 5. Fleet filters, grouping, and export.
 6. Windows packaging and CI. **Windows installer artifact builds and uploads successfully.**
 7. Hardware-based performance and reliability testing.
