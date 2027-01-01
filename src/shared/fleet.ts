@@ -50,3 +50,51 @@ export function deviceRecordsToCsv(devices: DeviceRecord[]): string {
   ]);
   return [header, ...rows].map((row) => row.map((value) => csvCell(String(value))).join(",")).join("\r\n");
 }
+
+/** Merge a successful ADB scan without discarding operator-managed metadata. */
+export function mergeDiscoveredDevices(
+  current: DeviceRecord[],
+  discovered: DeviceRecord[],
+  now = new Date().toISOString(),
+  refreshLastSeen = true
+): DeviceRecord[] {
+  const existingBySerial = new Map(current.map((device) => [device.serial, device]));
+  const refreshed = discovered.map((device) => {
+    const previous = existingBySerial.get(device.serial);
+    return {
+      ...device,
+      ...(previous?.model && !device.model ? { model: previous.model } : {}),
+      ...(previous?.androidVersion ? { androidVersion: previous.androidVersion } : {}),
+      displayName: previous?.displayName,
+      archived: previous?.archived,
+      groupIds: previous?.groupIds ?? [],
+      labels: previous?.labels ?? [],
+      firstSeenAt: previous?.firstSeenAt ?? device.firstSeenAt,
+      lastSeenAt: !refreshLastSeen && previous?.connectionState === "online"
+        ? previous.lastSeenAt
+        : now
+    };
+  });
+  const seen = new Set(refreshed.map((device) => device.serial));
+  return [
+    ...refreshed,
+    ...current.filter((device) => !seen.has(device.serial)).map((device) => ({
+      ...device,
+      connectionState: "offline" as const
+    }))
+  ];
+}
+
+/** Compare only fields changed by discovery, avoiding large no-op inventory writes. */
+export function hasDeviceInventoryChanges(current: DeviceRecord[], next: DeviceRecord[]): boolean {
+  if (current.length !== next.length) return true;
+  const previousBySerial = new Map(current.map((device) => [device.serial, device]));
+  return next.some((device) => {
+    const previous = previousBySerial.get(device.serial);
+    return !previous ||
+      previous.connectionState !== device.connectionState ||
+      previous.lastSeenAt !== device.lastSeenAt ||
+      previous.model !== device.model ||
+      previous.androidVersion !== device.androidVersion;
+  });
+}
