@@ -1,5 +1,5 @@
 import Database from "better-sqlite3";
-import { readFile } from "node:fs/promises";
+import { existsSync, readFileSync } from "node:fs";
 import { isValidDeviceRecord, type DeviceRecord } from "../shared/device";
 
 type InventoryDatabase = InstanceType<typeof Database>;
@@ -18,6 +18,7 @@ export class InventoryStore {
   private startupError: Error | null = null;
 
   constructor(options: InventoryStoreOptions) {
+    const databaseAlreadyExisted = existsSync(options.databasePath);
     this.db = new Database(options.databasePath);
     this.db.pragma("journal_mode = WAL");
     this.db.pragma("foreign_keys = ON");
@@ -36,25 +37,37 @@ export class InventoryStore {
       CREATE INDEX IF NOT EXISTS idx_devices_archived ON devices(archived);
       CREATE INDEX IF NOT EXISTS idx_devices_model ON devices(model);
       CREATE INDEX IF NOT EXISTS idx_devices_display_name ON devices(display_name);
+      CREATE TABLE IF NOT EXISTS inventory_metadata (
+        key TEXT PRIMARY KEY NOT NULL,
+        value TEXT NOT NULL
+      );
     `);
     try {
-      this.migrateLegacyJson(options.legacyJsonPath);
+      this.migrateLegacyJson(options.legacyJsonPath, databaseAlreadyExisted);
     } catch (error) {
       this.startupError = error instanceof Error ? error : new Error("Inventory migration failed.");
     }
   }
 
-  private migrateLegacyJson(legacyJsonPath: string): void {
-    const count = this.db.prepare("SELECT COUNT(*) AS count FROM devices").get() as { count: number };
-    if (count.count > 0) return;
+  private migrateLegacyJson(legacyJsonPath: string, databaseAlreadyExisted: boolean): void {
+    const marker = this.db.prepare("SELECT value FROM inventory_metadata WHERE key = ?").get("legacy_json_imported") as { value: string } | undefined;
+    if (marker?.value === "1") return;
+
+    // A database created by an earlier SQLite build may be intentionally empty.
+    // Never resurrect records from the retained JSON recovery copy in that case.
+    if (databaseAlreadyExisted) {
+      this.db.prepare("INSERT OR REPLACE INTO inventory_metadata (key, value) VALUES (?, '1')").run("legacy_json_imported");
+      return;
+    }
 
     let source: string;
     try {
-      // Constructor is synchronous, so use the synchronous filesystem API only for this small startup import.
-      const fs = require("node:fs") as typeof import("node:fs");
-      source = fs.readFileSync(legacyJsonPath, "utf8");
+      source = readFileSync(legacyJsonPath, "utf8");
     } catch (error) {
-      if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") return;
+      if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") {
+        this.db.prepare("INSERT OR REPLACE INTO inventory_metadata (key, value) VALUES (?, '1')").run("legacy_json_imported");
+        return;
+      }
       throw error;
     }
 
@@ -80,6 +93,7 @@ export class InventoryStore {
           updatedAt: new Date().toISOString()
         });
       }
+      this.db.prepare("INSERT OR REPLACE INTO inventory_metadata (key, value) VALUES (?, '1')").run("legacy_json_imported");
     });
     importAll(parsed);
   }
