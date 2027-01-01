@@ -66,6 +66,17 @@ describe("SQLite inventory store", () => {
     second.close();
   });
 
+  it("imports the JSON backup when an interrupted first startup left an empty SQLite file", () => {
+    const paths = setup();
+    writeFileSync(paths.databasePath, "");
+    const legacy = [record(9)];
+    writeFileSync(paths.legacyJsonPath, JSON.stringify(legacy), "utf8");
+
+    const store = new InventoryStore(paths);
+    expect(store.load()).toEqual(legacy);
+    store.close();
+  });
+
   it("does not overwrite a populated database from a stale JSON backup", () => {
     const paths = setup();
     writeFileSync(paths.legacyJsonPath, JSON.stringify([record(1)]), "utf8");
