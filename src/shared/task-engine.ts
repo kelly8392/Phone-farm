@@ -26,7 +26,12 @@ export class FleetTaskEngine {
   private active = 0;
   private sequence = 0;
 
-  constructor(private readonly concurrency = 3, private readonly maxQueued = 500, private readonly maxRetained = 1_000) {
+  constructor(
+    private readonly concurrency = 3,
+    private readonly maxQueued = 500,
+    private readonly maxRetained = 1_000,
+    private readonly onChange?: (tasks: FleetTaskSnapshot[]) => void
+  ) {
     if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 3) {
       throw new Error("Fleet task concurrency must be between 1 and 3.");
     }
@@ -36,6 +41,23 @@ export class FleetTaskEngine {
     if (!Number.isInteger(maxRetained) || maxRetained < 100 || maxRetained > 10_000) {
       throw new Error("Fleet task history limit must be between 100 and 10,000.");
     }
+  }
+
+  restore(snapshots: FleetTaskSnapshot[]): void {
+    const valid = snapshots.filter((task) => task && typeof task.id === "string" &&
+      typeof task.label === "string" && typeof task.createdAt === "string" &&
+      ["queued", "running", "completed", "failed", "cancelled"].includes(task.status));
+    for (const source of valid.slice(-this.maxRetained)) {
+      const snapshot = { ...source };
+      if (snapshot.status === "queued" || snapshot.status === "running") {
+        snapshot.status = "cancelled";
+        snapshot.error = "App closed before this task completed.";
+        snapshot.finishedAt = new Date().toISOString();
+      }
+      this.tasks.set(snapshot.id, { snapshot, execute: async () => undefined });
+    }
+    this.pruneFinished();
+    this.notify();
   }
 
   enqueue(label: string, execute: (signal: AbortSignal) => Promise<void>): FleetTaskSnapshot {
@@ -56,6 +78,7 @@ export class FleetTaskEngine {
     this.queue.push(id);
     this.pruneFinished();
     this.pump();
+    this.notify();
     return { ...snapshot };
   }
 
@@ -69,18 +92,24 @@ export class FleetTaskEngine {
       task.snapshot.status = "cancelled";
       task.snapshot.finishedAt = new Date().toISOString();
       this.pruneFinished();
+      this.notify();
       return true;
     }
 
     task.controller?.abort();
     task.snapshot.status = "cancelled";
     task.snapshot.finishedAt = new Date().toISOString();
+    this.notify();
     return true;
   }
 
   list(): FleetTaskSnapshot[] {
     return Array.from(this.tasks.values(), ({ snapshot }) => ({ ...snapshot }))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  private notify(): void {
+    try { this.onChange?.(this.list()); } catch { /* Persistence failure must not stop device work. */ }
   }
 
   private pruneFinished(): void {
@@ -119,6 +148,7 @@ export class FleetTaskEngine {
           if (task.snapshot.status !== "cancelled") task.snapshot.finishedAt = new Date().toISOString();
           this.active--;
           this.pruneFinished();
+          this.notify();
           this.pump();
         });
     }
