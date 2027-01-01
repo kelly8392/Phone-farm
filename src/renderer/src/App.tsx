@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { DeviceRecord } from "../../shared/device";
 import type { FleetTaskSnapshot } from "../../shared/task-engine";
-import { deviceRecordsToCsv, filterDeviceRecords, paginateDeviceRecords } from "../../shared/fleet";
+import { deviceRecordsToCsv, filterDeviceRecords, hasDeviceInventoryChanges, mergeDiscoveredDevices, paginateDeviceRecords } from "../../shared/fleet";
 
 const PAGE_SIZE = 100;
 
@@ -83,39 +83,13 @@ export default function App() {
         return;
       }
       const currentDevices = devicesRef.current;
-      const existingBySerial = new Map(currentDevices.map((device) => [device.serial, device]));
-      const discoveredAt = new Date().toISOString();
-      const refreshed = result.devices.map((device) => {
-        const previous = existingBySerial.get(device.serial);
-        return {
-          ...device,
-          ...(previous?.model && !device.model ? { model: previous.model } : {}),
-          ...(previous?.androidVersion ? { androidVersion: previous.androidVersion } : {}),
-          displayName: previous?.displayName,
-          archived: previous?.archived,
-          groupIds: previous?.groupIds ?? [],
-          labels: previous?.labels ?? [],
-          firstSeenAt: previous?.firstSeenAt ?? device.firstSeenAt,
-          lastSeenAt: silent && previous?.connectionState === "online" ? previous.lastSeenAt : discoveredAt
-        };
-      });
-      const seen = new Set(refreshed.map((device) => device.serial));
-      const inventory = [
-        ...refreshed,
-        ...currentDevices.filter((device) => !seen.has(device.serial)).map((device) => ({
-          ...device,
-          connectionState: "offline" as const
-        }))
-      ];
-      const changed = inventory.length !== currentDevices.length || inventory.some((device) => {
-        const previous = existingBySerial.get(device.serial);
-        return !previous ||
-          previous.connectionState !== device.connectionState ||
-          previous.lastSeenAt !== device.lastSeenAt ||
-          previous.model !== device.model ||
-          previous.androidVersion !== device.androidVersion;
-      });
-      if (changed) await saveInventory(inventory);
+      const inventory = mergeDiscoveredDevices(
+        currentDevices,
+        result.devices,
+        new Date().toISOString(),
+        !silent
+      );
+      if (hasDeviceInventoryChanges(currentDevices, inventory)) await saveInventory(inventory);
     } catch (cause) {
       if (!silent) setError(cause instanceof Error ? cause.message : "Device discovery failed.");
     } finally {
