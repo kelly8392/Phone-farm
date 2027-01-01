@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { DeviceRecord } from "../../shared/device";
+import type { FleetTaskSnapshot } from "../../shared/task-engine";
 import { deviceRecordsToCsv, filterDeviceRecords, paginateDeviceRecords } from "../../shared/fleet";
 
 const PAGE_SIZE = 100;
@@ -9,6 +10,7 @@ export default function App() {
   const devicesRef = useRef<DeviceRecord[]>([]);
   const [discovering, setDiscovering] = useState(false);
   const [diagnosing, setDiagnosing] = useState(false);
+  const [tasks, setTasks] = useState<FleetTaskSnapshot[]>([]);
   const [activityRecords, setActivityRecords] = useState<Array<{ id: string; serial: string; status: "success" | "failed"; message: string; createdAt: string }>>([]);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -38,6 +40,21 @@ export default function App() {
       if (active && result.ok) setActivityRecords(result.records);
     });
     return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const refresh = async () => {
+      try {
+        const [taskResult, history] = await Promise.all([window.phoneFarm.listTasks(), window.phoneFarm.loadActivity()]);
+        if (!active) return;
+        if (taskResult.ok) setTasks(taskResult.tasks);
+        if (history.ok) setActivityRecords(history.records);
+      } catch { /* Keep the last known state visible if a refresh fails. */ }
+    };
+    void refresh();
+    const timer = window.setInterval(() => { void refresh(); }, 1500);
+    return () => { active = false; window.clearInterval(timer); };
   }, []);
 
   async function saveInventory(next: DeviceRecord[]) {
@@ -99,22 +116,20 @@ export default function App() {
     setDiagnosing(true);
     setError(null);
     try {
-      const result = await window.phoneFarm.runDiagnostics(targets.map((device) => device.serial));
+      const result = await window.phoneFarm.queueDiagnostics(targets.map((device) => device.serial));
       if (!result.ok) { setError(result.error); return; }
-      const history = await window.phoneFarm.loadActivity();
-      if (history.ok) setActivityRecords(history.records);
-      const updates = new Map<string, { serial: string; ok: true; model: string; androidVersion: string }>();
-      for (const item of result.results) {
-        if (item.ok) updates.set(item.serial, item);
-      }
-      const next = devices.map((device) => {
-        const update = updates.get(device.serial);
-        return update ? { ...device, model: update.model || device.model, androidVersion: update.androidVersion || device.androidVersion } : device;
-      });
-      await saveInventory(next);
+      setTasks(result.allTasks);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Read-only diagnostics failed.");
+      setError(cause instanceof Error ? cause.message : "Could not queue read-only diagnostics.");
     } finally { setDiagnosing(false); }
+  }
+
+  async function cancelFleetTask(id: string) {
+    try {
+      const result = await window.phoneFarm.cancelTask(id);
+      if (result.ok) setTasks(result.tasks);
+      else setError(result.error);
+    } catch { setError("Could not cancel the selected task."); }
   }
 
   async function updateDevice(deviceId: string, patch: Partial<DeviceRecord>) {
@@ -143,7 +158,7 @@ export default function App() {
   const metrics = [
     { label: "Registered devices", value: String(devices.length), note: "Saved in this computer's local inventory" },
     { label: "Online devices", value: String(onlineCount), note: "Authorised and connected" },
-    { label: "Active tasks", value: "0", note: "Task execution not enabled yet" },
+    { label: "Active tasks", value: String(tasks.filter((task) => task.status === "queued" || task.status === "running").length), note: "Queued or running local jobs" },
     { label: "Needs attention", value: String(activeDevices.length - onlineCount), note: "Offline or unauthorised" }
   ];
 
@@ -155,6 +170,7 @@ export default function App() {
         <nav>
           <a className="active" href="#overview">Overview</a>
           <a href="#devices">Devices</a>
+          <a href="#tasks">Task queue</a>
           <a href="#diagnostics">Diagnostics</a>
           <a href="#activity">Activity log</a>
         </nav>
@@ -189,6 +205,21 @@ export default function App() {
           {metrics.map((metric) => <article className="metric-card" key={metric.label}>
             <p>{metric.label}</p><strong>{metric.value}</strong><span>{metric.note}</span>
           </article>)}
+        </section>
+
+        <section className="content-card" id="tasks">
+          <div className="section-heading">
+            <div><p className="eyebrow">LOCAL TASK ENGINE</p><h2>Task queue</h2></div>
+            <span className="subtle-tag">{tasks.filter((task) => task.status === "queued" || task.status === "running").length} ACTIVE</span>
+          </div>
+          <p className="muted">Operator-approved read-only device diagnostics. Up to three jobs run at once; queued work stays on this computer.</p>
+          {tasks.length === 0 ? <p className="muted">No tasks have been queued in this session.</p> :
+            <div className="diagnostic-list">{tasks.slice(0, 100).map((task) => <div className="diagnostic-row task-row" key={task.id}>
+              <span className={"task-status task-" + task.status}>{task.status.toUpperCase()}</span>
+              <strong>{task.label}</strong>
+              <span>{task.error || (task.startedAt ? "Started " + new Date(task.startedAt).toLocaleTimeString() : "Waiting for a worker")}</span>
+              {(task.status === "queued" || task.status === "running") && <button className="secondary-button" onClick={() => { void cancelFleetTask(task.id); }}>Cancel</button>}
+            </div>)}</div>}
         </section>
 
         <section className="content-card" id="devices">
