@@ -11,12 +11,13 @@ import { mapWithConcurrency } from "../shared/concurrency";
 import { FleetTaskEngine, type FleetTaskSnapshot } from "../shared/task-engine";
 
 const execFileAsync = promisify(execFile);
-const deviceStorePath = () => join(app.getPath("userData"), "devices.json");
-const inventoryDatabasePath = () => join(app.getPath("userData"), "phone-farm.sqlite");
+const userDataDirectory = () => process.env.PHONE_FARM_USER_DATA_DIR?.trim() || app.getPath("userData");
+const deviceStorePath = () => join(userDataDirectory(), "devices.json");
+const inventoryDatabasePath = () => join(userDataDirectory(), "phone-farm.sqlite");
 let inventoryStore: InventoryStore | null = null;
 let inventoryStartupError: string | null = null;
-const activityStorePath = () => join(app.getPath("userData"), "activity.json");
-const taskStorePath = () => join(app.getPath("userData"), "tasks.json");
+const activityStorePath = () => join(userDataDirectory(), "activity.json");
+const taskStorePath = () => join(userDataDirectory(), "tasks.json");
 type ActivityRecord = { id: string; kind: "device-diagnostics"; serial: string; status: "success" | "failed"; message: string; createdAt: string };
 let activityWriteQueue: Promise<void> = Promise.resolve();
 let taskWriteQueue: Promise<void> = Promise.resolve();
@@ -286,6 +287,7 @@ app.whenReady().then(async () => {
     inventoryStore = new InventoryStore({ databasePath: inventoryDatabasePath(), legacyJsonPath: deviceStorePath() });
   } catch {
     inventoryStartupError = "Could not open the local SQLite inventory. Existing inventory files were not modified.";
+    console.error("[PHONE FARM] SQLite inventory startup failed.", error);
   }
   await restoreTaskHistory();
   createWindow();
