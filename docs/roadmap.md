@@ -13,7 +13,7 @@
 - [ ] Local settings and structured logging.
 
 ## Phase 2: Device registry
-- [ ] Verify SQLite persistence and migrations in the Windows CI build (implementation and regression tests are present; runtime verification is pending).
+- [x] Implement and verify SQLite persistence and safe legacy JSON migration in Windows CI, including transactional rollback and interrupted-startup recovery.
 - [x] Register, group, label, search, and filter device records.
 - [x] Paginated inventory display (100 records per page).
 - [x] CSV export of the filtered inventory.
