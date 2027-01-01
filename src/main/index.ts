@@ -7,15 +7,41 @@ import { readFile, mkdir, rename, writeFile } from "node:fs/promises";
 import { parseAdbDevices } from "../shared/adb";
 import { isValidDeviceRecord, isValidDeviceSerial } from "../shared/device";
 import { mapWithConcurrency } from "../shared/concurrency";
-import { FleetTaskEngine } from "../shared/task-engine";
+import { FleetTaskEngine, type FleetTaskSnapshot } from "../shared/task-engine";
 
 const execFileAsync = promisify(execFile);
 const deviceStorePath = () => join(app.getPath("userData"), "devices.json");
 const activityStorePath = () => join(app.getPath("userData"), "activity.json");
+const taskStorePath = () => join(app.getPath("userData"), "tasks.json");
 type ActivityRecord = { id: string; kind: "device-diagnostics"; serial: string; status: "success" | "failed"; message: string; createdAt: string };
 let activityWriteQueue: Promise<void> = Promise.resolve();
 let deviceWriteQueue: Promise<void> = Promise.resolve();
-const fleetTaskEngine = new FleetTaskEngine(3, 500);
+let taskWriteQueue: Promise<void> = Promise.resolve();
+const fleetTaskEngine = new FleetTaskEngine(3, 500, 1_000, (tasks) => { void persistTaskHistory(tasks); });
+
+async function persistTaskHistory(tasks: FleetTaskSnapshot[]): Promise<void> {
+  const operation = taskWriteQueue.then(async () => {
+    const target = taskStorePath();
+    const temporary = target + ".tmp";
+    await mkdir(app.getPath("userData"), { recursive: true });
+    await writeFile(temporary, JSON.stringify(tasks.slice(-1_000), null, 2), "utf8");
+    await rename(temporary, target);
+  });
+  taskWriteQueue = operation.catch(() => undefined);
+  await operation;
+}
+
+async function restoreTaskHistory(): Promise<void> {
+  await taskWriteQueue;
+  try {
+    const parsed: unknown = JSON.parse(await readFile(taskStorePath(), "utf8"));
+    if (Array.isArray(parsed)) fleetTaskEngine.restore(parsed as FleetTaskSnapshot[]);
+  } catch (error) {
+    if (!(error && typeof error === "object" && "code" in error && error.code === "ENOENT")) {
+      // Preserve a corrupt history file for inspection; start with an empty in-memory queue.
+    }
+  }
+}
 
 async function appendActivity(records: ActivityRecord[]): Promise<void> {
   const operation = activityWriteQueue.then(async () => {
@@ -263,7 +289,8 @@ function createWindow(): void {
   }
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  await restoreTaskHistory();
   createWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
