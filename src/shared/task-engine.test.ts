@@ -68,7 +68,7 @@ describe("FleetTaskEngine", () => {
     }, "device-A");
     const other = engine.enqueue("device B", async () => undefined, "device-B");
     expect(engine.list().find((task) => task.id === first.id)?.status).toBe("running");
-    expect(engine.list().find((task) => task.id === other.id)?.status).toBe("completed");
+    expect(engine.list().find((task) => task.id === other.id)?.status).toBe("running");
     expect(engine.list().find((task) => task.label === "device A second")?.status).toBe("queued");
     release();
     await vi.waitFor(() => expect(engine.list().filter((task) => task.label.startsWith("device A") && task.status === "completed")).toHaveLength(2));
