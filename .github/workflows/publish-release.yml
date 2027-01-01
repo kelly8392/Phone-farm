@@ -33,20 +33,19 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
 
-      - name: Check whether this version is already released
-        id: tag
+      - name: Check whether this version already has a release
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
         run: |
-          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/$TAG" >/dev/null 2>&1; then
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Download Windows packages from the successful build
-        if: steps.tag.outputs.exists == 'false'
         uses: actions/download-artifact@v4
         with:
           name: phone-farm-windows-packages
@@ -56,7 +55,6 @@ jobs:
           path: dist
 
       - name: Verify release assets
-        if: steps.tag.outputs.exists == 'false'
         shell: bash
         run: |
           test -n "$(find dist -maxdepth 1 -type f -iname '*setup*.exe' -print -quit)" || {
@@ -68,8 +66,16 @@ jobs:
             exit 1
           }
 
-      - name: Publish versioned GitHub Release
-        if: steps.tag.outputs.exists == 'false'
+      - name: Refresh assets on an existing GitHub Release
+        if: steps.release.outputs.exists == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          gh release upload "$TAG" dist/*Setup*.exe dist/PHONE-FARM-Portable-Windows-x64.zip --clobber --repo "$GITHUB_REPOSITORY"
+
+      - name: Publish a new versioned GitHub Release
+        if: steps.release.outputs.exists == 'false'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
