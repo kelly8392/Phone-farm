@@ -14,6 +14,7 @@ interface InternalTask {
   snapshot: FleetTaskSnapshot;
   execute: (signal: AbortSignal) => Promise<void>;
   controller?: AbortController;
+  resourceKey?: string;
 }
 
 /**
@@ -25,6 +26,7 @@ export class FleetTaskEngine {
   private readonly queue: string[] = [];
   private active = 0;
   private sequence = 0;
+  private readonly lockedResources = new Set<string>();
 
   constructor(
     private readonly concurrency = 3,
@@ -60,7 +62,7 @@ export class FleetTaskEngine {
     this.notify();
   }
 
-  enqueue(label: string, execute: (signal: AbortSignal) => Promise<void>): FleetTaskSnapshot {
+  enqueue(label: string, execute: (signal: AbortSignal) => Promise<void>, resourceKey?: string): FleetTaskSnapshot {
     const cleanLabel = label.trim().slice(0, 120);
     if (!cleanLabel) throw new Error("A task label is required.");
     if (this.queue.length + this.active >= this.maxQueued) {
@@ -74,7 +76,8 @@ export class FleetTaskEngine {
       status: "queued",
       createdAt: new Date().toISOString()
     };
-    this.tasks.set(id, { snapshot, execute });
+    const cleanResourceKey = resourceKey?.trim().slice(0, 256) || undefined;
+    this.tasks.set(id, { snapshot, execute, resourceKey: cleanResourceKey });
     this.queue.push(id);
     this.pruneFinished();
     this.pump();
@@ -125,10 +128,17 @@ export class FleetTaskEngine {
 
   private pump(): void {
     while (this.active < this.concurrency && this.queue.length > 0) {
-      const id = this.queue.shift()!;
+      const runnableIndex = this.queue.findIndex((queuedId) => {
+        const queuedTask = this.tasks.get(queuedId);
+        return Boolean(queuedTask && (!queuedTask.resourceKey || !this.lockedResources.has(queuedTask.resourceKey)));
+      });
+      if (runnableIndex < 0) break;
+      const [id] = this.queue.splice(runnableIndex, 1);
+      if (!id) continue;
       const task = this.tasks.get(id);
       if (!task || task.snapshot.status !== "queued") continue;
       this.active++;
+      if (task.resourceKey) this.lockedResources.add(task.resourceKey);
       const controller = new AbortController();
       task.controller = controller;
       task.snapshot.status = "running";
@@ -147,6 +157,7 @@ export class FleetTaskEngine {
         .finally(() => {
           if (task.snapshot.status !== "cancelled") task.snapshot.finishedAt = new Date().toISOString();
           this.active--;
+          if (task.resourceKey) this.lockedResources.delete(task.resourceKey);
           this.pruneFinished();
           this.notify();
           this.pump();
