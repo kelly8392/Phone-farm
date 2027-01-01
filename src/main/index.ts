@@ -19,6 +19,25 @@ let deviceWriteQueue: Promise<void> = Promise.resolve();
 let taskWriteQueue: Promise<void> = Promise.resolve();
 const fleetTaskEngine = new FleetTaskEngine(3, 500, 1_000, (tasks) => { void persistTaskHistory(tasks).catch(() => undefined); });
 
+async function readAdbDeviceList(): Promise<string> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const { stdout } = await execFileAsync("adb", ["devices", "-l"], {
+        timeout: 10_000,
+        maxBuffer: 1024 * 1024,
+        windowsHide: true
+      });
+      return stdout;
+    } catch (error) {
+      lastError = error;
+      if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") throw error;
+      if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  }
+  throw lastError;
+}
+
 async function persistTaskHistory(tasks: FleetTaskSnapshot[]): Promise<void> {
   const operation = taskWriteQueue.then(async () => {
     const target = taskStorePath();
@@ -249,11 +268,7 @@ ipcMain.handle("tasks:diagnose", async (_event, input: unknown) => {
 
 ipcMain.handle("devices:discover", async () => {
   try {
-    const { stdout } = await execFileAsync("adb", ["devices", "-l"], {
-      timeout: 10_000,
-      maxBuffer: 1024 * 1024,
-      windowsHide: true
-    });
+    const stdout = await readAdbDeviceList();
     return { ok: true as const, devices: parseAdbDevices(stdout) };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown ADB error";
