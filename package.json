@@ -8,7 +8,7 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "typecheck": "tsc --noEmit",
-    "package:win": "npm run build && electron-builder --win nsis --publish never",
+    "package:win": "npm run build && electron-builder --win nsis portable --publish never",
     "test": "vitest run"
   },
   "dependencies": {
@@ -41,7 +41,9 @@
       "target": [
         {
           "target": "nsis",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ]
     },
