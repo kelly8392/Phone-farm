@@ -17,7 +17,7 @@ type ActivityRecord = { id: string; kind: "device-diagnostics"; serial: string; 
 let activityWriteQueue: Promise<void> = Promise.resolve();
 let deviceWriteQueue: Promise<void> = Promise.resolve();
 let taskWriteQueue: Promise<void> = Promise.resolve();
-const fleetTaskEngine = new FleetTaskEngine(3, 500, 1_000, (tasks) => { void persistTaskHistory(tasks); });
+const fleetTaskEngine = new FleetTaskEngine(3, 500, 1_000, (tasks) => { void persistTaskHistory(tasks).catch(() => undefined); });
 
 async function persistTaskHistory(tasks: FleetTaskSnapshot[]): Promise<void> {
   const operation = taskWriteQueue.then(async () => {
