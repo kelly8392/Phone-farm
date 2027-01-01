@@ -16,12 +16,12 @@ jobs:
       github.event.workflow_run.head_branch == 'main'
     runs-on: ubuntu-latest
     steps:
-      - name: Check whether v0.1.0 already exists
+      - name: Check whether v0.2.0 already exists
         id: tag
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/v0.1.0" >/dev/null 2>&1; then
+          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/v0.2.0" >/dev/null 2>&1; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
@@ -41,8 +41,8 @@ jobs:
         if: steps.tag.outputs.exists == 'false'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.1.0
-          name: Phone Farm v0.1.0
+          tag_name: v0.2.0
+          name: Phone Farm v0.2.0
           target_commitish: ${{ github.event.workflow_run.head_sha }}
           generate_release_notes: true
           draft: false
