@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { DeviceRecord } from "../shared/device";
+import type { FleetTaskSnapshot } from "../shared/task-engine";
 
 export type DeviceDiscoveryResult =
   | { ok: true; devices: DeviceRecord[] }
@@ -21,6 +22,9 @@ export type DeviceSaveResult =
   | { ok: true }
   | { ok: false; error: string };
 
+export type FleetTaskListResult = { ok: true; tasks: FleetTaskSnapshot[] } | { ok: false; error: string };
+export type FleetTaskQueueResult = { ok: true; tasks: FleetTaskSnapshot[]; allTasks: FleetTaskSnapshot[] } | { ok: false; error: string };
+
 const phoneFarm = {
   appName: "PHONE FARM",
   version: "0.1.0",
@@ -34,7 +38,13 @@ const phoneFarm = {
   loadActivity: (): Promise<ActivityLoadResult> =>
     ipcRenderer.invoke("activity:load") as Promise<ActivityLoadResult>,
   saveDevices: (devices: DeviceRecord[]): Promise<DeviceSaveResult> =>
-    ipcRenderer.invoke("devices:save", devices) as Promise<DeviceSaveResult>
+    ipcRenderer.invoke("devices:save", devices) as Promise<DeviceSaveResult>,
+  listTasks: (): Promise<FleetTaskListResult> =>
+    ipcRenderer.invoke("tasks:list") as Promise<FleetTaskListResult>,
+  queueDiagnostics: (serials: string[]): Promise<FleetTaskQueueResult> =>
+    ipcRenderer.invoke("tasks:diagnose", serials) as Promise<FleetTaskQueueResult>,
+  cancelTask: (id: string): Promise<FleetTaskListResult> =>
+    ipcRenderer.invoke("tasks:cancel", id) as Promise<FleetTaskListResult>
 };
 
 contextBridge.exposeInMainWorld("phoneFarm", phoneFarm);
