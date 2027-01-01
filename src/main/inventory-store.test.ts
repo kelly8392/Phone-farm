@@ -56,8 +56,11 @@ describe("SQLite inventory store", () => {
     const paths = setup();
     const original = JSON.stringify([{ id: "broken" }]);
     writeFileSync(paths.legacyJsonPath, original, "utf8");
-    expect(() => new InventoryStore(paths)).toThrow(/Legacy device inventory is invalid/);
+    const store = new InventoryStore(paths);
+    expect(() => store.load()).toThrow(/Legacy device inventory is invalid/);
+    expect(() => store.save([record(3)])).toThrow(/Legacy device inventory is invalid/);
     expect(readFileSync(paths.legacyJsonPath, "utf8")).toBe(original);
+    store.close();
   });
 
   it("round-trips a large inventory transactionally", () => {
