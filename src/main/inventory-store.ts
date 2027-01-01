@@ -15,6 +15,7 @@ export interface InventoryStoreOptions {
  */
 export class InventoryStore {
   private readonly db: InventoryDatabase;
+  private startupError: Error | null = null;
 
   constructor(options: InventoryStoreOptions) {
     this.db = new Database(options.databasePath);
@@ -36,7 +37,11 @@ export class InventoryStore {
       CREATE INDEX IF NOT EXISTS idx_devices_model ON devices(model);
       CREATE INDEX IF NOT EXISTS idx_devices_display_name ON devices(display_name);
     `);
-    this.migrateLegacyJson(options.legacyJsonPath);
+    try {
+      this.migrateLegacyJson(options.legacyJsonPath);
+    } catch (error) {
+      this.startupError = error instanceof Error ? error : new Error("Inventory migration failed.");
+    }
   }
 
   private migrateLegacyJson(legacyJsonPath: string): void {
@@ -80,6 +85,7 @@ export class InventoryStore {
   }
 
   load(): DeviceRecord[] {
+    if (this.startupError) throw this.startupError;
     const rows = this.db.prepare("SELECT record_json FROM devices ORDER BY rowid").all() as Array<{ record_json: string }>;
     const records = rows.map((row) => JSON.parse(row.record_json) as unknown);
     if (records.length > 100_000 || !records.every(isValidDeviceRecord)) {
@@ -89,6 +95,7 @@ export class InventoryStore {
   }
 
   save(records: DeviceRecord[]): void {
+    if (this.startupError) throw this.startupError;
     if (records.length > 100_000 || !records.every(isValidDeviceRecord)) {
       throw new Error("Invalid device inventory; nothing was saved.");
     }
