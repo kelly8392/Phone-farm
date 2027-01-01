@@ -281,7 +281,7 @@ export default function App() {
             </div>)}</div>}
         </section>
 
-        <footer><span>PHONE FARM · v0.2.0</span><span>For authorised device administration and testing</span></footer>
+        <footer><span>PHONE FARM · v0.2.1</span><span>For authorised device administration and testing</span></footer>
       </main>
     </div>
   );
