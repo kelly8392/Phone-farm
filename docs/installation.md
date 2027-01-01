@@ -4,7 +4,7 @@
 
 1. Open the repository's [Actions page](https://github.com/kelly8392/Phone-farm/actions).
 2. Open the latest successful **Windows desktop build**.
-3. Download the `phone-farm-windows-installer` artifact and extract the ZIP.
+3. Download the `phone-farm-windows-packages` artifact and extract the ZIP.
 4. Run the included Windows installer.
 
 GitHub Actions artifacts expire after the retention period configured by the workflow. A versioned GitHub Release will be used for longer-term distribution after release signing and release checks are established.
@@ -27,8 +27,8 @@ The diagnostics action refreshes the live ADB device list before it runs. It onl
 
 ## Data location
 
-The device inventory and diagnostics audit history are stored locally in Electron's per-user application data directory. They are not uploaded to a PHONE FARM server. Back up the local application data directory if you need to preserve the inventory across Windows reinstalls.
+The device inventory is stored in `phone-farm.sqlite` under Electron's per-user application data directory. If you are upgrading from an older build, the app imports the validated `devices.json` inventory once and keeps that original JSON file unchanged as a recovery copy. Task history and diagnostic audit history remain separate bounded JSON files. These files are not uploaded to a PHONE FARM server. Back up the complete local application data directory before Windows reinstalls.
 
 ## Current limitations
 
-The current registry uses validated JSON files. A migration to indexed SQLite storage is required before claiming production readiness for 100,000 records. The 100,000-record automated test currently covers in-memory filtering and pagination, not long-term disk performance or simultaneous physical-device control.
+The SQLite inventory implementation uses transactional writes and indexed connection-state, archive-state, model, and display-name fields. Its native Windows build and migration tests are awaiting GitHub Actions verification. The 100,000-record target is not certified: hardware and repeatable load testing are still required. The 100,000-record automated test currently covers in-memory filtering and pagination, not long-term disk performance or simultaneous physical-device control.
