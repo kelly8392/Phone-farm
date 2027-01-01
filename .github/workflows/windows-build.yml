@@ -37,13 +37,22 @@ jobs:
       - name: Run tests
         run: npm test
 
-      - name: Build Windows installer
+      - name: Build installer and portable app
         run: npm run package:win
 
-      - name: Upload installer artifact
+      - name: Create portable ZIP
+        shell: pwsh
+        run: |
+          $portable = Get-ChildItem release -Filter "*.exe" | Where-Object { $_.Name -notmatch "Setup" }
+          if (-not $portable) { throw "Portable executable was not generated." }
+          Compress-Archive -Path $portable.FullName -DestinationPath "release/PHONE-FARM-Portable-Windows-x64.zip" -Force
+
+      - name: Upload Windows packages
         uses: actions/upload-artifact@v4
         with:
-          name: phone-farm-windows-installer
-          path: release/*.exe
+          name: phone-farm-windows-packages
+          path: |
+            release/*.exe
+            release/PHONE-FARM-Portable-Windows-x64.zip
           if-no-files-found: error
           retention-days: 14
