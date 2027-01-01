@@ -16,18 +16,36 @@ jobs:
       github.event.workflow_run.head_branch == 'main'
     runs-on: ubuntu-latest
     steps:
-      - name: Check whether v0.2.0 already exists
+      - name: Check out the exact successful build
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Read release version from package.json
+        id: version
+        shell: bash
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid semantic version in package.json: $VERSION"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Check whether this version is already released
         id: tag
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
-          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/v0.2.0" >/dev/null 2>&1; then
+          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/$TAG" >/dev/null 2>&1; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Download Windows packages
+      - name: Download Windows packages from the successful build
         if: steps.tag.outputs.exists == 'false'
         uses: actions/download-artifact@v4
         with:
@@ -37,19 +55,32 @@ jobs:
           run-id: ${{ github.event.workflow_run.id }}
           path: dist
 
-      - name: Publish GitHub Release
+      - name: Verify release assets
+        if: steps.tag.outputs.exists == 'false'
+        shell: bash
+        run: |
+          test -n "$(find dist -maxdepth 1 -type f -iname '*setup*.exe' -print -quit)" || {
+            echo "Windows installer executable is missing from the build artifact."
+            exit 1
+          }
+          test -f dist/PHONE-FARM-Portable-Windows-x64.zip || {
+            echo "Portable ZIP is missing from the build artifact."
+            exit 1
+          }
+
+      - name: Publish versioned GitHub Release
         if: steps.tag.outputs.exists == 'false'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.2.0
-          name: Phone Farm v0.2.0
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: Phone Farm ${{ steps.version.outputs.tag }}
           target_commitish: ${{ github.event.workflow_run.head_sha }}
           generate_release_notes: true
           draft: false
           prerelease: false
           files: |
-            dist/*.exe
-            dist/*.zip
+            dist/*Setup*.exe
+            dist/PHONE-FARM-Portable-Windows-x64.zip
           body: |
             ## Phone Farm for Windows
 
@@ -58,4 +89,4 @@ jobs:
             - **Installer:** run the Setup executable and follow the installation prompts.
             - **Portable:** extract the ZIP and launch the included application executable.
 
-            This is the first packaged desktop release. Device compatibility and fleet capacity should be validated on the target hardware before large-scale operation.
+            Diagnostics are read-only. Device compatibility and fleet capacity must be validated on the target Windows PC and authorised Android hardware.
