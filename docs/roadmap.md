@@ -22,13 +22,15 @@
 ## Phase 3: Android connectivity
 - [x] Discover connected Android devices through ADB.
 - [x] Preserve inventory records when devices disconnect.
+- [x] Automatic 10-second connection monitoring with disconnect/reconnect state updates.
+- [x] Bounded retry for transient read-only ADB discovery failures.
 - [ ] Dedicated ADB availability and diagnostics screen.
 - [x] Read and store device model and Android version through allowlisted read-only ADB diagnostics.
 - [ ] Physical-device integration tests and richer device metadata.
 
 ## Phase 4: Safe operations
 - [x] Allowlisted read-only diagnostics, with a fresh online-device check, fixed ADB commands, per-command timeouts, and a three-worker concurrency cap.
-- [ ] General-purpose bounded task queue, timeout, cancellation, and operator-visible task lifecycle.
+- [x] Bounded task queue, timeout, cancellation, per-device locks, and operator-visible task lifecycle.
 - [ ] Operator confirmation for state-changing actions.
 
 ## Phase 5: Packaging and validation
