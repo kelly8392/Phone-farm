@@ -49,4 +49,30 @@ describe("FleetTaskEngine", () => {
     const engine = new FleetTaskEngine();
     expect(() => engine.enqueue(" ", async () => undefined)).toThrow();
   });
+  it("serialises work for the same device while allowing other devices to run", async () => {
+    const engine = new FleetTaskEngine(3);
+    let activeForDevice = 0;
+    let peakForDevice = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const first = engine.enqueue("device A first", async () => {
+      activeForDevice++;
+      peakForDevice = Math.max(peakForDevice, activeForDevice);
+      await gate;
+      activeForDevice--;
+    }, "device-A");
+    engine.enqueue("device A second", async () => {
+      activeForDevice++;
+      peakForDevice = Math.max(peakForDevice, activeForDevice);
+      activeForDevice--;
+    }, "device-A");
+    const other = engine.enqueue("device B", async () => undefined, "device-B");
+    expect(engine.list().find((task) => task.id === first.id)?.status).toBe("running");
+    expect(engine.list().find((task) => task.id === other.id)?.status).toBe("completed");
+    expect(engine.list().find((task) => task.label === "device A second")?.status).toBe("queued");
+    release();
+    await vi.waitFor(() => expect(engine.list().filter((task) => task.label.startsWith("device A") && task.status === "completed")).toHaveLength(2));
+    expect(peakForDevice).toBe(1);
+  });
+
 });
