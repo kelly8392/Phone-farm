@@ -33,3 +33,24 @@ export function parseAdbDevices(output: string, now = new Date().toISOString()):
       }];
     });
 }
+
+/**
+ * Retry a transient ADB discovery failure once. The callback should only perform
+ * the read-only "adb devices -l" operation; device-control commands are excluded.
+ */
+export async function readAdbDevicesWithRetry(
+  read: () => Promise<string>,
+  wait: (milliseconds: number) => Promise<void> = (milliseconds) =>
+    new Promise((resolve) => setTimeout(resolve, milliseconds))
+): Promise<string> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      return await read();
+    } catch (error) {
+      lastError = error;
+      if (attempt === 0) await wait(500);
+    }
+  }
+  throw lastError;
+}
