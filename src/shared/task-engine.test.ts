@@ -75,4 +75,24 @@ describe("FleetTaskEngine", () => {
     expect(peakForDevice).toBe(1);
   });
 
+  it("times out a task, aborts its executor, and releases the worker", async () => {
+    const engine = new FleetTaskEngine(1, 500, 1_000, undefined, 20);
+    let observedAbort = false;
+    const timed = engine.enqueue("slow diagnostic", async (signal) => {
+      await new Promise<void>((resolve) => signal.addEventListener("abort", () => {
+        observedAbort = true;
+        resolve();
+      }, { once: true }));
+    });
+    const following = engine.enqueue("next diagnostic", async () => undefined);
+    await vi.waitFor(() => expect(engine.list().find((task) => task.id === timed.id)?.status).toBe("failed"));
+    await vi.waitFor(() => expect(engine.list().find((task) => task.id === following.id)?.status).toBe("completed"));
+    expect(observedAbort).toBe(true);
+    expect(engine.list().find((task) => task.id === timed.id)?.error).toContain("timed out");
+  });
+
+  it("rejects invalid task timeout settings", () => {
+    expect(() => new FleetTaskEngine(1, 500, 1_000, undefined, 9)).toThrow();
+  });
+
 });
