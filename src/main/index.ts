@@ -4,6 +4,7 @@ import { promisify } from "node:util";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { readFile, mkdir, rename, writeFile } from "node:fs/promises";
+import { InventoryStore } from "./inventory-store";
 import { parseAdbDevices, readAdbDevicesWithRetry } from "../shared/adb";
 import { isValidDeviceRecord, isValidDeviceSerial } from "../shared/device";
 import { mapWithConcurrency } from "../shared/concurrency";
@@ -11,11 +12,12 @@ import { FleetTaskEngine, type FleetTaskSnapshot } from "../shared/task-engine";
 
 const execFileAsync = promisify(execFile);
 const deviceStorePath = () => join(app.getPath("userData"), "devices.json");
+const inventoryDatabasePath = () => join(app.getPath("userData"), "phone-farm.sqlite");
+let inventoryStore: InventoryStore | null = null;
 const activityStorePath = () => join(app.getPath("userData"), "activity.json");
 const taskStorePath = () => join(app.getPath("userData"), "tasks.json");
 type ActivityRecord = { id: string; kind: "device-diagnostics"; serial: string; status: "success" | "failed"; message: string; createdAt: string };
 let activityWriteQueue: Promise<void> = Promise.resolve();
-let deviceWriteQueue: Promise<void> = Promise.resolve();
 let taskWriteQueue: Promise<void> = Promise.resolve();
 const fleetTaskEngine = new FleetTaskEngine(3, 500, 1_000, (tasks) => { void persistTaskHistory(tasks).catch(() => undefined); });
 
@@ -83,39 +85,25 @@ ipcMain.handle("activity:load", async () => {
   }
 });
 
-ipcMain.handle("devices:load", async () => {
+ipcMain.handle("devices:load", () => {
   try {
-    const raw = await readFile(deviceStorePath(), "utf8");
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed) || parsed.length > 100_000 || !parsed.every(isValidDeviceRecord)) {
-      return { ok: false as const, devices: [], error: "The local device inventory is invalid. The original file was left untouched." };
-    }
-    return { ok: true as const, devices: parsed };
-  } catch (error) {
-    if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") {
-      return { ok: true as const, devices: [] };
-    }
-    return { ok: false as const, devices: [], error: "Could not read the local device inventory." };
+    if (!inventoryStore) return { ok: false as const, devices: [], error: "The local inventory database is not ready." };
+    return { ok: true as const, devices: inventoryStore.load() };
+  } catch {
+    return { ok: false as const, devices: [], error: "Could not read the local SQLite device inventory. Existing recovery files were left untouched." };
   }
 });
 
-ipcMain.handle("devices:save", async (_event, input: unknown) => {
+ipcMain.handle("devices:save", (_event, input: unknown) => {
   if (!Array.isArray(input) || input.length > 100_000 || !input.every(isValidDeviceRecord)) {
     return { ok: false as const, error: "Invalid device inventory; nothing was saved." };
   }
-  const operation = deviceWriteQueue.then(async () => {
-    const target = deviceStorePath();
-    const temporary = target + ".tmp";
-    await mkdir(app.getPath("userData"), { recursive: true });
-    await writeFile(temporary, JSON.stringify(input, null, 2), "utf8");
-    await rename(temporary, target);
-  });
-  deviceWriteQueue = operation.catch(() => undefined);
   try {
-    await operation;
+    if (!inventoryStore) return { ok: false as const, error: "The local inventory database is not ready." };
+    inventoryStore.save(input);
     return { ok: true as const };
   } catch {
-    return { ok: false as const, error: "Could not save the local device inventory." };
+    return { ok: false as const, error: "Could not save the local SQLite device inventory. The previous transaction was preserved." };
   }
 });
 
@@ -293,6 +281,7 @@ function createWindow(): void {
 }
 
 app.whenReady().then(async () => {
+  inventoryStore = new InventoryStore({ databasePath: inventoryDatabasePath(), legacyJsonPath: deviceStorePath() });
   await restoreTaskHistory();
   createWindow();
   app.on("activate", () => {
@@ -302,4 +291,9 @@ app.whenReady().then(async () => {
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
+});
+
+app.on("before-quit", () => {
+  inventoryStore?.close();
+  inventoryStore = null;
 });
