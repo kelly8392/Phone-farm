@@ -9,6 +9,8 @@ export default function App() {
   const [devices, setDevices] = useState<DeviceRecord[]>([]);
   const devicesRef = useRef<DeviceRecord[]>([]);
   const [discovering, setDiscovering] = useState(false);
+  const [inventoryLoaded, setInventoryLoaded] = useState(false);
+  const discoveryInFlight = useRef(false);
   const [diagnosing, setDiagnosing] = useState(false);
   const [tasks, setTasks] = useState<FleetTaskSnapshot[]>([]);
   const [activityRecords, setActivityRecords] = useState<Array<{ id: string; serial: string; status: "success" | "failed"; message: string; createdAt: string }>>([]);
