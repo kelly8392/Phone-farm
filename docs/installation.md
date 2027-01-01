@@ -2,12 +2,11 @@
 
 ## Download PHONE FARM
 
-1. Open the repository's [Actions page](https://github.com/kelly8392/Phone-farm/actions).
-2. Open the latest successful **Windows desktop build**.
-3. Download the `phone-farm-windows-packages` artifact and extract the ZIP.
-4. Run the included Windows installer.
+1. Open the [latest PHONE FARM GitHub Release](https://github.com/kelly8392/Phone-farm/releases/latest).
+2. Download the Windows Setup executable to install the desktop app, or download `PHONE-FARM-Portable-Windows-x64.zip` for the portable version.
+3. For the installer, run the Setup executable and follow the prompts. For the portable version, extract the ZIP and launch the included executable.
 
-GitHub Actions artifacts expire after the retention period configured by the workflow. A versioned GitHub Release will be used for longer-term distribution after release signing and release checks are established.
+Release assets are versioned and remain available from the Releases page. Do not use temporary Actions artifacts as the normal download route.
 
 ## Install Android Platform Tools
 
