@@ -9,8 +9,7 @@
     "build": "electron-vite build",
     "typecheck": "tsc --noEmit",
     "package:win": "npm run build && electron-builder --win nsis portable --publish never",
-    "test": "vitest run",
-    "postinstall": "electron-builder install-app-deps"
+    "test": "vitest run"
   },
   "dependencies": {
     "react": "^19.0.0",
@@ -53,6 +52,7 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
-    }
+    },
+    "npmRebuild": true
   }
 }
