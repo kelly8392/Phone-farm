@@ -12,6 +12,7 @@ on:
       - "electron.vite.config.ts"
       - "tsconfig.json"
       - ".github/workflows/windows-build.yml"
+      - ".github/workflows/publish-release.yml"
 
 permissions:
   contents: read
