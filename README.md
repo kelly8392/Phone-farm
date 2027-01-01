@@ -1,5 +1,7 @@
 # PHONE FARM
 
+**Current development version: 0.2.1**
+
 A Windows-first desktop control centre for **authorised Android device management, testing, and fleet operations**.
 
 ## Project status
@@ -19,7 +21,7 @@ This repository is the source of truth. Development, CI, build artifacts, and re
 - Queue operator-approved, read-only diagnostic tasks with live queued/running/completed/failed/cancelled states, cancellation, and a maximum of three concurrent workers.
 - Keep a bounded local audit trail of read-only diagnostic results (up to 10,000 stored records).
 - Export the filtered device inventory to CSV.
-- Build a downloadable Windows installer through GitHub Actions.
+- Build a downloadable Windows installer and portable ZIP through GitHub Actions, then publish both to a versioned GitHub Release.
 
 ## Responsible-use boundary
 
@@ -40,4 +42,4 @@ See [Windows installation](docs/installation.md), [architecture](docs/architectu
 
 ## Current limitations
 
-The current foundation includes ADB discovery, a local SQLite device inventory with transactional writes and a non-destructive one-time import from the previous devices.json file, device groups and labels, search and status/group filters, paginated inventory display, CSV export, a Windows installer and portable package workflow, and automated type-checks/tests. The inventory survives app restarts and retains previously registered devices when they are temporarily disconnected. The local task queue supports read-only diagnostic jobs, live status display, cancellation, queue back-pressure, and up to three concurrent workers. Task lifecycle snapshots are persisted locally (bounded to 1,000 records); queued or running jobs are marked cancelled after an interrupted app session rather than silently resumed. Windows CI verification of the new SQLite native dependency and migration tests is pending. Broader authorised maintenance workflows and hardware performance testing remain future phases. Automatic connection monitoring and bounded ADB discovery retry are implemented and covered by automated tests. The task engine now serialises work per device while allowing separate devices to use independent workers. Automated tests now round-trip 100,000 records through local JSON storage and exercise in-memory filtering/pagination, but full desktop-app performance and real-world hardware capacity are not yet benchmarked; the 100,000-record target is not certified.
+The current foundation includes ADB discovery, a local SQLite device inventory with transactional writes and a non-destructive one-time import from the previous devices.json file, device groups and labels, search and status/group filters, paginated inventory display, CSV export, a Windows installer and portable package workflow, and automated type-checks/tests. The inventory survives app restarts and retains previously registered devices when they are temporarily disconnected. The local task queue supports read-only diagnostic jobs, live status display, cancellation, queue back-pressure, and up to three concurrent workers. Task lifecycle snapshots are persisted locally (bounded to 1,000 records); queued or running jobs are marked cancelled after an interrupted app session rather than silently resumed. Windows CI must pass the native SQLite rebuild, migration tests, type-check, unit tests, and Windows packaging before v0.2.1 is considered release-ready. Broader authorised maintenance workflows and hardware performance testing remain future phases. Automatic connection monitoring and bounded ADB discovery retry are implemented and covered by automated tests. The task engine now serialises work per device while allowing separate devices to use independent workers. Automated tests now round-trip 100,000 records through local JSON storage and exercise in-memory filtering/pagination, but full desktop-app performance and real-world hardware capacity are not yet benchmarked; the 100,000-record target is not certified.
