@@ -285,7 +285,7 @@ function createWindow(): void {
 app.whenReady().then(async () => {
   try {
     inventoryStore = new InventoryStore({ databasePath: inventoryDatabasePath(), legacyJsonPath: deviceStorePath() });
-  } catch {
+  } catch (error) {
     inventoryStartupError = "Could not open the local SQLite inventory. Existing inventory files were not modified.";
     console.error("[PHONE FARM] SQLite inventory startup failed.", error);
   }
